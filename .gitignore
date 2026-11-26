@@ -1,1 +1,9 @@
 /.idea/
+life-management-system.iml
+/backend/target/
+/backend/.idea/
+/frontend/node_modules/
+/frontend/.idea/
+.env.example
+.env
+

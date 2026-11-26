@@ -1,0 +1,56 @@
+# Life: personal life management system
+
+Self-hosted, multi-user-ready. Current scope: **M0 foundations + M1 auth core** (see `docs/`).
+
+```
+life/
+├─ backend/     Rust workspace (axum + sqlx). life-core = domain/data access, life-app = HTTP + binary
+├─ db/          SQL migrations (schema + the `api.*` function/procedure interface) and DB tests
+├─ frontend/    React + TypeScript (Vite), served by nginx in Docker
+├─ infra/       Container init scripts (Postgres role bootstrap)
+├─ docs/        Design doc, ADRs
+├─ scripts/     Helper scripts
+├─ docker-compose.yml
+└─ Makefile
+```
+Later: `file-service/` (Python PDF extraction, M5), more Rust modules (`finance`, ...).
+
+## Run it
+
+```bash
+make up            # creates .env with random secrets, builds, starts everything
+open http://localhost:8080
+```
+The first account you register becomes the owner of its workspace. After that registration is
+closed unless `ALLOW_REGISTRATION=true`.
+
+| Service | URL | Notes |
+|---|---|---|
+| Web + API | http://localhost:8080 | nginx serves the SPA and proxies `/api` |
+| API direct | http://localhost:8081 | for `make web-dev` (Vite on :5173) |
+| RustFS S3 | http://localhost:9000 | presigned URLs point here |
+| RustFS console | http://localhost:9001 | login with `RUSTFS_ACCESS_KEY/SECRET_KEY` |
+| Postgres | localhost:5432 | owner role only; the API uses `app_api` |
+
+Useful: `make logs`, `make psql`, `make db-test`, `make reset` (destroys data).
+
+## The three rules that shape the code
+
+1. **No SQL in the backend.** The API role can only `EXECUTE` routines in the `api` schema; tables
+   live in `core` and are invisible to it. Rust calls routines through `life_core::db::Call`
+   (functions for reads and writes that return data, procedures for write-only actions). See `docs/adr/0001`.
+2. **Files never pass through the API.** The API issues presigned PUT/GET URLs for RustFS; the browser talks to
+   RustFS directly. See `docs/adr/0002`.
+3. **One policy function.** Handlers call `authz::require(...)`; they never inspect roles. See `docs/design`.
+
+## Adding a database capability
+
+1. New migration in `db/migrations/NNNN_name.sql` creating `api.some_function` (`SECURITY DEFINER`,
+   `SET search_path = pg_catalog, core, pg_temp`). Grants are automatic (default privileges).
+2. A typed wrapper in `backend/crates/life-core/src/repo/`.
+3. Raise business errors with `ERRCODE 'LF400|LF403|LF404|LF409|LF423'`; they map to HTTP statuses.
+
+## Status of this scaffold
+
+Written without a Rust toolchain or Docker available, so it has **not been compiled or run yet**. Expect a
+few compile errors on first `cargo build`; see "First run checklist" in `docs/README.md`.
