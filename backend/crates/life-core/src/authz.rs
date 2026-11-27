@@ -12,6 +12,8 @@ pub mod perm {
     pub const TOKEN_MANAGE: &str = "core:token:manage";
     pub const FILE_READ: &str = "core:file:read";
     pub const FILE_WRITE: &str = "core:file:write";
+    pub const CONTACT_READ: &str = "core:contact:read";
+    pub const CONTACT_WRITE: &str = "core:contact:write";
 }
 
 #[derive(Clone, Debug)]

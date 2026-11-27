@@ -19,6 +19,11 @@ Permissions per role as seeded by migration `0003`. Finance permissions are incl
 | `finance:account:write`, `finance:transaction:write` | yes | yes | yes |  |  |
 | `finance:import:run`, `finance:budget:write` | yes | yes | yes |  |  |
 | `finance:export:run` | yes | yes |  |  | yes |
+| `core:contact:read` | yes | yes | yes | yes | yes |
+| `core:contact:write` | yes | yes | yes |  |  |
+| `finance:account:read`, `finance:transaction:read`, `finance:report:read` | yes | yes | yes | yes | yes |
+| `finance:account:write`, `finance:transaction:write` | yes | yes | yes |  |  |
+
 
 `core:workspace:update` and `core:workspace:delete` exist but have no endpoints yet.
 
@@ -38,8 +43,23 @@ Permissions per role as seeded by migration `0003`. Finance permissions are incl
 | Token leakage | Shown once, hashed, scoped, expiring, no step-up or session endpoints | User stores token insecurely |
 | Audit tampering | Append-only trigger, hash chain, verify routine | Someone with owner database access can rebuild the chain; ship events off-host for stronger guarantees |
 | Oversized or hostile uploads | Size check after upload with deletion, private bucket, attachment download | Size limit is not enforced during upload; no malware scan |
+| Lost update from two sessions | Version check on edit |
+| Double submit or retry | Idempotency key |
+| Silent history rewrite | Revision snapshots, void instead of delete, append-only audit |
+| Cross-workspace reads | Every routine takes the workspace id; accounts, payees, contacts are checked against it |
+| Wrong totals through rounding | Integer minor units only |
 
-### 8.3 Authorization decision (summary)
+
+### 8.3 Integrity layers
+
+1. The web form builds balanced postings and shows a live balance in Custom mode.
+2. The Rust domain function rejects invalid input with a clear message.
+3. The write routine enforces every rule and raises specific errors.
+4. A deferred constraint trigger refuses to commit any unbalanced transaction.
+5. The audit event is written in the same transaction as the change, so a change without audit cannot be committed.
+
+
+### 8.4 Authorization decision (summary)
 
 Deny by default. A request is allowed only if the principal has an active workspace, any token scope allows the permission, and the user's role holds the permission in that workspace (or a resource grant exists for the specific resource).
 

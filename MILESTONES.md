@@ -1,0 +1,87 @@
+# Life: milestones
+
+A private, self-hosted personal life management system. Stack: PostgreSQL, Rust API, React + TypeScript, RustFS for files, Python only for document extraction later.
+
+Status legend: **done** (built and running), **built** (code written, needs the checks listed), **next**, **planned**.
+
+## Done and in progress
+
+### M0: Foundations (done)
+- Single repo with a folder per layer: `backend`, `frontend`, `db`, `infra`, `docs`, `scripts`.
+- Docker Compose stack: Postgres, RustFS, one-shot migration job, API, nginx web app.
+- The API talks to the database only through `api.*` functions and procedures; its role cannot read tables.
+- Files go through RustFS with presigned upload and download URLs.
+- `make up` creates `.env` with random secrets and starts everything.
+
+### M1: Auth core (done, passkeys still missing)
+- First-user registration, password login with Argon2id, account lockout.
+- TOTP with recovery codes, step-up re-authentication for sensitive actions.
+- Server-side sessions with device list and revoke; personal access tokens with scopes.
+- Workspaces, members, roles and permissions, one central policy check.
+- Hash-chained append-only audit log.
+- Web app: sign in, security settings, members, files, audit log.
+
+### M2: Ledger MVP (built, one fix and one trial left)
+- Account tree with a starter chart of accounts, double-entry transactions with splits and transfers.
+- Balances with roll-up, per-account register with running balance, payees, tags.
+- People (contacts): record who money was sent to or received from, with a report per person.
+- Edit with version check, void with reason, idempotent create, audit written in the same transaction.
+- Reports: monthly income, spending and net; spending by category; money by person.
+- Still to do:
+  - Apply migration `0012_balance_trigger_definer.sql` (fixes "permission denied for schema finance" on create).
+  - Run `make db-test-ledger` and `cargo test`.
+  - Track one real month and match every balance to the bank (`docs/guides/tracking-a-month.md`).
+
+## Next
+
+### M3: Import
+- CSV, OFX and QIF import parsed in Rust.
+- Staging area (review inbox) with approve and reject.
+- Duplicate detection and per-import rollback.
+- Categorization rules (payee, text, amount) with "create a rule from this".
+- Exit check: a real bank CSV imports and is reviewed in under 5 minutes.
+
+## Planned
+
+### M4: Budgets and recurring
+- Budgets by category or tag (for example a trip), with rollover.
+- Recurring transactions and a simple cash-flow forecast.
+- Receipts and invoices attached to transactions (uses the RustFS file service).
+- Exit check: budget vs. actual matches your spreadsheet.
+
+### M5: PDF extraction service
+- Small stateless Python service: bank statement and receipt extraction from PDF and scans.
+- Balance check on every statement (opening + rows = closing).
+- Per-bank parsers with test fixtures; everything lands in the review inbox.
+- Exit check: 90% of rows approved without edits.
+
+### M6: Bank sync and insights
+- Open banking (PSD2) through an aggregator, if it covers your banks.
+- Exchange rates and net worth in one currency, savings goals, subscription detector.
+- Exports (CSV, JSON, ledger format) and tax-ready reports.
+- Exit check: routine spending needs almost no manual entry.
+
+### After M6: other modules
+- **Projects:** tasks and deadlines linked to calendar and costs.
+- **Travel:** trips with budget, bookings and documents; trip costs come from tagged transactions.
+- **Assistant:** natural-language questions over your data, with redaction and an opt-in or local model.
+
+## Carry-over backlog
+
+| Item | Why it matters |
+|---|---|
+| Passkeys (WebAuthn) | Stronger sign-in than password + TOTP |
+| Password change and reset, email verification | Today a lost password needs database access to fix |
+| Revoke other sessions when credentials change | A stolen session should not survive |
+| Invite members who have no account yet | Onboarding is two steps today |
+| Account settings screen (rename, close) | The API exists, the screen does not |
+| Authorization matrix test | Proves every role can only do what it should, across workspaces |
+| OpenAPI document and generated client | Hand-written types can drift |
+| Integration tests against a real Postgres, Playwright end-to-end tests | Catch bugs like the deferred-trigger permission error earlier |
+| HTTPS reverse proxy and backups | Needed before real use outside localhost |
+
+## Decisions that apply to every milestone
+- Money is integer minor units plus a currency code; no floats in storage or calculations.
+- History is never rewritten: edits keep a snapshot, deletes are voids, the audit log is append-only.
+- All data access goes through database routines; no SQL in the backend.
+- Build and finish one module at a time; do not start Projects or Travel before the ledger is trusted.

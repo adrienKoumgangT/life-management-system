@@ -73,3 +73,24 @@ td.end, th.end { text-align: right; }
   nav { grid-auto-flow: column; overflow-x: auto; }
   .content { padding: 1rem; }
 }
+
+/* M2: ledger */
+.row.between { justify-content: space-between; align-items: center; }
+.small { font-size: .85em; }
+.big { font-size: 1.5rem; font-weight: 650; margin: .1rem 0; }
+.pos { color: var(--accent); }
+.neg { color: var(--danger); }
+.dim { opacity: .55; }
+h3 { font-size: .95rem; margin: .9rem 0 .3rem; }
+.stats { gap: 2.5rem; }
+.dialog.wide { width: min(760px, 100%); max-height: 92vh; overflow-y: auto; }
+.seg { display: flex; gap: 0; margin: .25rem 0 .5rem; }
+.seg button { border-radius: 0; background: transparent; color: var(--ink); border-color: var(--line); }
+.seg button:first-child { border-radius: var(--r) 0 0 var(--r); }
+.seg button:last-child { border-radius: 0 var(--r) var(--r) 0; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.barrow { display: grid; grid-template-columns: 11rem 1fr 8rem; gap: .6rem; align-items: center; margin: .25rem 0; }
+.barlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { background: var(--bg); border-radius: 999px; height: .55rem; overflow: hidden; display: block; }
+.bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+@media (max-width: 760px) { .barrow { grid-template-columns: 7rem 1fr 6rem; } }

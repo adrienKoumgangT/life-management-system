@@ -24,6 +24,20 @@
 | UC-18 | Upload a file | Member and above | FR-14, FR-15 |
 | UC-19 | Download a file | Any role with `core:file:read` | FR-14 |
 | UC-20 | Review the audit log | Owner, Admin | FR-13 |
+| UC-20 | Create the starter accounts | Owner, Admin, Member |
+| UC-21 | Add or rename an account | Owner, Admin, Member |
+| UC-22 | Record an expense | Member and above |
+| UC-23 | Record income | Member and above |
+| UC-24 | Transfer between my accounts | Member and above |
+| UC-25 | Record a split or custom entry | Member and above |
+| UC-26 | Record money sent to or received from a person | Member and above |
+| UC-27 | Edit a transaction | Member and above |
+| UC-28 | Void a transaction | Member and above |
+| UC-29 | Check an account against the bank (register) | Any role with transaction read |
+| UC-30 | Find transactions (filters, tags, search) | Any role with transaction read |
+| UC-31 | Review the month (reports) | Any role with report read |
+| UC-32 | Manage people and payees | Member and above |
+
 
 ### 5.2 Detailed use cases
 
@@ -111,5 +125,39 @@
 #### UC-20 Review the audit log
 
 - **Preconditions:** `core:audit:read`. The user sees the latest events of the active workspace with time, actor, action, IP, and details, newest first, with cursor-style paging by id.
+
+#### UC-22 Record an expense
+
+- **Preconditions:** permission `finance:transaction:write`; at least one asset or liability account and one expense account.
+- **Main flow:** the user opens New transaction in Expense mode, enters date, description, amount, the account it was paid from and the category, optionally payee, person, tags. The app builds two postings (category debit, paying account credit) and sends them with an Idempotency-Key. The routine validates and stores the transaction, links tags, appends an audit event, and the lists refresh.
+- **Alternative flows:** A1 choosing a payee with a default category pre-selects the category. A2 amount has too many decimals for the currency, the form explains. A3 the account is closed before the date, `account_closed`. A4 network retry with the same key returns the first transaction.
+- **Postconditions:** the paying account decreases and the category total increases by the same amount.
+
+#### UC-24 Transfer between my accounts
+
+- **Main flow:** From and To are both asset or liability accounts. The transaction debits the destination and credits the source. Nothing appears in spending reports because no expense account is touched.
+- **Alternative flow:** accounts in different currencies are refused in Transfer mode; use Custom split with one posting pair per currency.
+
+#### UC-26 Money sent to a person
+
+- **Main flow:** record an Expense (or Custom split) and choose the **person**. The report 'People and organisations' counts the outflow from your asset accounts as *sent*. A payee linked to the person selects them automatically.
+- **Rule:** do not attach a person to a transfer between your own accounts, it would count as both sent and received.
+
+#### UC-27 Edit a transaction
+
+- **Main flow:** the user opens Edit, changes values, saves. The client sends the version it loaded. The routine locks the row, stores the old version in the revision table, applies the change, increments the version, audits.
+- **Alternative flow:** another session changed the transaction first, the routine answers `version_conflict`, the user reloads.
+
+#### UC-28 Void a transaction
+
+- **Main flow:** the user gives a reason. The routine stores a revision, sets status `void`, keeps the postings, audits. Balances and reports exclude it; the list shows it only with 'Show voided'.
+
+#### UC-29 Check an account against the bank
+
+- **Main flow:** open the account from Accounts. The register lists lines newest first with the running balance. The user compares the balance at a date with the bank app; a difference points to a missing or duplicated transaction.
+
+#### UC-31 Review the month
+
+- **Main flow:** choose a month. The page shows income, spent and net per currency, spending per top-level category with bars, money sent and received per person, and a six-month trend.
 
 

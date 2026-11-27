@@ -1,6 +1,6 @@
 # Life: personal life management system
 
-Self-hosted, multi-user-ready. Current scope: **M0 foundations + M1 auth core** (see `docs/`).
+Self-hosted, multi-user-ready. Current scope: **M0 foundations, M1 auth core, M2 ledger MVP** (see `docs/`).
 
 ```
 life/
@@ -13,7 +13,7 @@ life/
 ├─ docker-compose.yml
 └─ Makefile
 ```
-Later: `file-service/` (Python PDF extraction, M5), more Rust modules (`finance`, ...).
+`backend/crates/life-finance` holds the ledger (accounts, transactions, reports). Later: `file-service/` (Python PDF extraction, M5), more Rust modules (`finance`, ...).
 
 ## Run it
 
@@ -42,6 +42,13 @@ Useful: `make logs`, `make psql`, `make db-test`, `make reset` (destroys data).
 2. **Files never pass through the API.** The API issues presigned PUT/GET URLs for RustFS; the browser talks to
    RustFS directly. See `docs/adr/0002`.
 3. **One policy function.** Handlers call `authz::require(...)`; they never inspect roles. See `docs/design`.
+
+## Ledger (M2)
+
+Accounts tree, double-entry transactions, balances, payees, people (contacts), tags, per-account register with running
+balance, and monthly reports (income and spending, spending by category, money sent to and received from people).
+Start with `docs/guides/tracking-a-month.md`. Rules: `docs/adr/0004-double-entry-ledger.md`.
+Run `make db-test-ledger` to check the ledger invariants against the database.
 
 ## Adding a database capability
 

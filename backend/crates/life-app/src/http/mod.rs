@@ -1,8 +1,10 @@
 mod audit_log;
 mod auth;
+mod contacts;
 mod error;
 mod extract;
 mod files;
+mod finance;
 mod me;
 mod tokens;
 mod workspaces;
@@ -50,6 +52,27 @@ pub fn router(state: AppState) -> Router {
         .route("/files/upload-url", post(files::upload_url))
         .route("/files/:id/complete", post(files::complete))
         .route("/files/:id/download-url", get(files::download_url))
+        // contacts
+        .route("/contacts", get(contacts::list).post(contacts::create))
+        .route("/contacts/:id", patch(contacts::update).delete(contacts::archive))
+        .route("/contacts/:id/restore", post(contacts::restore))
+        // finance: accounts
+        .route("/finance/accounts", get(finance::accounts).post(finance::create_account))
+        .route("/finance/accounts/seed-defaults", post(finance::seed_defaults))
+        .route("/finance/accounts/:id", patch(finance::update_account))
+        .route("/finance/accounts/:id/register", get(finance::register))
+        .route("/finance/balances", get(finance::balances))
+        // finance: payees, tags, transactions
+        .route("/finance/payees", get(finance::payees).post(finance::create_payee))
+        .route("/finance/payees/:id", patch(finance::update_payee))
+        .route("/finance/tags", get(finance::tags))
+        .route("/finance/transactions", get(finance::list_transactions).post(finance::create_transaction))
+        .route("/finance/transactions/:id", get(finance::get_transaction).put(finance::update_transaction))
+        .route("/finance/transactions/:id/void", post(finance::void_transaction))
+        // finance: reports
+        .route("/finance/reports/monthly-summary", get(finance::monthly_summary))
+        .route("/finance/reports/spending", get(finance::spending))
+        .route("/finance/reports/by-contact", get(finance::by_contact))
         // audit
         .route("/audit-events", get(audit_log::list));
 

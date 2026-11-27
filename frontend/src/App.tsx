@@ -3,11 +3,16 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { ApiError, get } from "./api/client";
 import type { Me } from "./api/types";
 import { Layout } from "./components/Layout";
+import { AccountsPage } from "./pages/Accounts";
 import { AuditPage } from "./pages/Audit";
 import { AuthPage } from "./pages/Auth";
+import { ContactsPage } from "./pages/Contacts";
 import { FilesPage } from "./pages/Files";
 import { MembersPage } from "./pages/Members";
 import { Overview } from "./pages/Overview";
+import { RegisterPage } from "./pages/Register";
+import { ReportsPage } from "./pages/Reports";
+import { TransactionsPage } from "./pages/Transactions";
 import { SecurityPage } from "./pages/Security";
 
 export function App() {
@@ -23,6 +28,11 @@ export function App() {
     <Layout me={me.data}>
       <Routes>
         <Route path="/" element={<Overview me={me.data} />} />
+        <Route path="/accounts" element={<AccountsPage me={me.data} />} />
+        <Route path="/accounts/:id" element={<RegisterPage />} />
+        <Route path="/transactions" element={<TransactionsPage me={me.data} />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/contacts" element={<ContactsPage me={me.data} />} />
         <Route path="/files" element={<FilesPage />} />
         <Route path="/members" element={<MembersPage me={me.data} />} />
         <Route path="/security" element={<SecurityPage me={me.data} />} />

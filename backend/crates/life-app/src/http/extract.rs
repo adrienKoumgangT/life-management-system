@@ -139,3 +139,13 @@ pub async fn audit(
         tracing::error!(error = ?e, action, "audit write failed");
     }
 }
+
+/// Context passed to routines that audit inside their own transaction.
+pub fn audit_ctx(p: &Principal, ci: &ClientInfo) -> Value {
+    serde_json::json!({
+        "actor_user_id": p.user_id,
+        "actor_token_id": p.token_id,
+        "ip": ci.ip,
+        "request_id": ci.request_id,
+    })
+}

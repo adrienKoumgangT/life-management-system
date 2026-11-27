@@ -22,7 +22,7 @@ export function Overview({ me }: { me: Me }) {
       </section>
       <section className="card">
         <h2>Coming next</h2>
-        <p className="muted">Ledger (accounts, transactions), CSV import and the review inbox arrive with milestones M2 and M3.</p>
+        <p className="muted">CSV import and the review inbox arrive with milestone M3. Until then, record transactions by hand: start on the Accounts page.</p>
       </section>
     </>
   );

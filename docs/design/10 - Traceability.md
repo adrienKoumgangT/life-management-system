@@ -14,5 +14,13 @@
 | FR-14, FR-15 | UC-18, UC-19 | `storage.rs`, `http/files.rs`, `api.file_*`, Files page |
 | NFR-01 | UC-01 | Migrations `0001`, `0007`, `db/tests/isolation.sql` |
 | NFR-03 | all | `require_csrf_header` middleware |
+| FR-20 to FR-22 | UC-20, UC-21 | `api.account_*`, `api.finance_seed_defaults`, Accounts page |
+| FR-23 to FR-25, FR-28 | UC-22 to UC-26 | `api.transaction_create`, `finance.apply_postings`, `life_finance::domain`, TransactionForm |
+| FR-26, FR-27 | UC-27, UC-28 | `api.transaction_update`, `api.transaction_void`, `finance.transaction_revision` |
+| FR-29, FR-30 | UC-29 | `api.account_balances`, `api.account_register`, Register page |
+| FR-31 | UC-30 | `api.transaction_list`, Transactions page |
+| FR-32 to FR-34 | UC-26, UC-32 | `api.payee_*`, `api.contact_*`, `api.tag_list`, People page |
+| FR-35 | UC-31 | `api.report_*`, Reports page |
+| FR-36 | all writes | `core.audit_ctx` called inside each routine |
 
 

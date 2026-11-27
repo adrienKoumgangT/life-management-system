@@ -1,0 +1,16 @@
+[package]
+name = "life-finance"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+life-core = { path = "../life-core" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+sqlx.workspace = true
+
+[dev-dependencies]
+proptest = "1"
