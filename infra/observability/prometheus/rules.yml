@@ -1,0 +1,78 @@
+groups:
+  - name: life-availability
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "API metrics endpoint is down"
+          description: "Prometheus cannot scrape api:9100 for 1 minute."
+      - alert: PostgresDown
+        expr: pg_up == 0 or up{job="postgres"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "PostgreSQL is unreachable"
+      - alert: ProbeFailing
+        expr: probe_success == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Probe failing for {{ $labels.instance }}"
+          description: "The black-box probe for {{ $labels.instance }} has failed for 2 minutes."
+
+  - name: life-api
+    rules:
+      - alert: HighServerErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 5% of API requests fail with 5xx"
+      - alert: SlowRequests
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "API p95 latency above 1 second for 10 minutes"
+      - alert: SlowDatabaseRoutine
+        expr: histogram_quantile(0.95, sum by (le, routine) (rate(db_routine_duration_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Database routine {{ $labels.routine }} p95 above 500 ms"
+      - alert: LoginFailureSpike
+        expr: sum(increase(auth_events_total{event="login",result=~"bad_password|unknown_user|locked"}[5m])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 20 failed or locked sign-ins in 5 minutes"
+          description: "Possible password guessing. Review the audit log and nginx logs."
+      - alert: AuditWriteFailures
+        expr: increase(audit_write_failures_total[10m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "Audit events failed to write"
+          description: "A security-relevant action may be missing from the audit log."
+      - alert: DatabasePoolExhausted
+        expr: db_pool_connections{state="idle"} == 0 and db_pool_connections{state="open"} >= 10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "API database pool has had no idle connection for 5 minutes"
+
+  - name: life-postgres
+    rules:
+      - alert: PostgresTooManyConnections
+        expr: sum(pg_stat_activity_count) > 80
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 80 PostgreSQL connections"
+      - alert: PostgresDeadlocks
+        expr: increase(pg_stat_database_deadlocks{datname="life"}[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Deadlocks detected in the life database"

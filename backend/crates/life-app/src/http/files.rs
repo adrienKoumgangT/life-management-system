@@ -13,18 +13,20 @@ use uuid::Uuid;
 const UPLOAD_URL_TTL: Duration = Duration::from_secs(600);
 const DOWNLOAD_URL_TTL: Duration = Duration::from_secs(300);
 
+#[utoipa::path(get, path = "/api/v1/files", tag = "files", summary = "List files", responses((status = 200, description = "OK", body = Vec<life_core::repo::file::FileRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn list(State(st): State<AppState>, Authed(p): Authed) -> ApiResult<Json<Vec<repo::file::FileRow>>> {
     let ws = authz::require(&st.db, &p, perm::FILE_READ).await?;
     Ok(Json(repo::file::list(&st.db, ws, 100).await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct UploadReq {
     name: String,
     mime_type: String,
 }
 
 /// Step 1: register the file and hand the browser a presigned PUT URL. Bytes never touch the API.
+#[utoipa::path(post, path = "/api/v1/files/upload-url", tag = "files", summary = "Get a presigned upload URL", request_body = UploadReq, responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn upload_url(State(st): State<AppState>, Authed(p): Authed, Json(req): Json<UploadReq>) -> ApiResult<Json<Value>> {
     let ws = authz::require(&st.db, &p, perm::FILE_WRITE).await?;
     let name = req.name.trim();
@@ -44,6 +46,7 @@ pub async fn upload_url(State(st): State<AppState>, Authed(p): Authed, Json(req)
 }
 
 /// Step 2: after the browser finished the PUT, verify the object exists and is within limits.
+#[utoipa::path(post, path = "/api/v1/files/{id}/complete", tag = "files", summary = "Confirm an upload finished", params(("id" = Uuid, Path, description = "File id")), responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn complete(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     let ws = authz::require(&st.db, &p, perm::FILE_WRITE).await?;
     let file = repo::file::get(&st.db, ws, id).await?.ok_or(AppError::NotFound)?;
@@ -61,6 +64,7 @@ pub async fn complete(State(st): State<AppState>, ci: ClientInfo, Authed(p): Aut
     Ok(Json(json!({ "file_id": id, "size_bytes": size })))
 }
 
+#[utoipa::path(get, path = "/api/v1/files/{id}/download-url", tag = "files", summary = "Get a presigned download URL", params(("id" = Uuid, Path, description = "File id")), responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn download_url(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     let ws = authz::require_on(&st.db, &p, perm::FILE_READ, "file", id).await?;
     let file = repo::file::get(&st.db, ws, id).await?.ok_or(AppError::NotFound)?;

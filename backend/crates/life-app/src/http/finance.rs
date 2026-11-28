@@ -16,22 +16,25 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 // Accounts ---------------------------------------------------------------------------------------------------
+#[utoipa::path(get, path = "/api/v1/finance/accounts", tag = "finance", summary = "List accounts", responses((status = 200, description = "OK", body = Vec<life_finance::repo::AccountRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn accounts(State(st): State<AppState>, Authed(p): Authed) -> ApiResult<Json<Vec<repo::AccountRow>>> {
     let ws = authz::require(&st.db, &p, perm::ACCOUNT_READ).await?;
     Ok(Json(repo::account_list(&st.db, ws).await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct AsOf {
     as_of: Option<NaiveDate>,
 }
 
+#[utoipa::path(get, path = "/api/v1/finance/balances", tag = "finance", summary = "Balances per account and currency", params(AsOf), responses((status = 200, description = "OK", body = Vec<life_finance::repo::BalanceRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn balances(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<AsOf>) -> ApiResult<Json<Vec<repo::BalanceRow>>> {
     let ws = authz::require(&st.db, &p, perm::ACCOUNT_READ).await?;
     Ok(Json(repo::account_balances(&st.db, ws, q.as_of).await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct NewAccountBody {
     parent_id: Option<Uuid>,
     name: String,
@@ -41,6 +44,7 @@ pub struct NewAccountBody {
     is_placeholder: Option<bool>,
 }
 
+#[utoipa::path(post, path = "/api/v1/finance/accounts", tag = "finance", summary = "Create an account", request_body = NewAccountBody, responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn create_account(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Json(b): Json<NewAccountBody>) -> ApiResult<Json<Value>> {
     let ws = authz::require(&st.db, &p, perm::ACCOUNT_WRITE).await?;
     let currency = b.currency.as_deref().filter(|c| !c.is_empty()).map(|c| c.to_uppercase());
@@ -56,26 +60,29 @@ pub async fn create_account(State(st): State<AppState>, ci: ClientInfo, Authed(p
     Ok(Json(json!({ "id": id })))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct UpdateAccountBody {
     name: String,
     institution: Option<String>,
     closed_on: Option<NaiveDate>,
 }
 
+#[utoipa::path(patch, path = "/api/v1/finance/accounts/{id}", tag = "finance", summary = "Rename, set institution, close or reopen", params(("id" = Uuid, Path, description = "Account id")), request_body = UpdateAccountBody, responses((status = 204, description = "Done"), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn update_account(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(id): Path<Uuid>, Json(b): Json<UpdateAccountBody>) -> ApiResult<StatusCode> {
     let ws = authz::require(&st.db, &p, perm::ACCOUNT_WRITE).await?;
     repo::account_update(&st.db, ws, id, &b.name, b.institution.as_deref(), b.closed_on, audit_ctx(&p, &ci)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(post, path = "/api/v1/finance/accounts/seed-defaults", tag = "finance", summary = "Create the starter chart of accounts", responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn seed_defaults(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed) -> ApiResult<Json<Value>> {
     let ws = authz::require(&st.db, &p, perm::ACCOUNT_WRITE).await?;
     let n = repo::seed_defaults(&st.db, ws, audit_ctx(&p, &ci)).await?;
     Ok(Json(json!({ "created": n })))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct RegisterQ {
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
@@ -84,6 +91,7 @@ pub struct RegisterQ {
     offset: Option<i32>,
 }
 
+#[utoipa::path(get, path = "/api/v1/finance/accounts/{id}/register", tag = "finance", summary = "Account register with running balance", params(("id" = Uuid, Path, description = "Account id"), RegisterQ), responses((status = 200, description = "OK", body = Vec<life_finance::repo::RegisterRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn register(State(st): State<AppState>, Authed(p): Authed, Path(id): Path<Uuid>, Query(q): Query<RegisterQ>) -> ApiResult<Json<Vec<repo::RegisterRow>>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_READ).await?;
     let query = repo::RegisterQuery {
@@ -97,12 +105,13 @@ pub async fn register(State(st): State<AppState>, Authed(p): Authed, Path(id): P
 }
 
 // Payees and tags ---------------------------------------------------------------------------------------------
+#[utoipa::path(get, path = "/api/v1/finance/payees", tag = "finance", summary = "List payees", responses((status = 200, description = "OK", body = Vec<life_finance::repo::PayeeRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn payees(State(st): State<AppState>, Authed(p): Authed) -> ApiResult<Json<Vec<repo::PayeeRow>>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_READ).await?;
     Ok(Json(repo::payee_list(&st.db, ws).await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct PayeeBody {
     name: String,
     default_account_id: Option<Uuid>,
@@ -110,25 +119,29 @@ pub struct PayeeBody {
     archived: Option<bool>,
 }
 
+#[utoipa::path(post, path = "/api/v1/finance/payees", tag = "finance", summary = "Create a payee", request_body = PayeeBody, responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn create_payee(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Json(b): Json<PayeeBody>) -> ApiResult<Json<Value>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_WRITE).await?;
     let id = repo::payee_create(&st.db, ws, &b.name, b.default_account_id, b.contact_id, audit_ctx(&p, &ci)).await?;
     Ok(Json(json!({ "id": id })))
 }
 
+#[utoipa::path(patch, path = "/api/v1/finance/payees/{id}", tag = "finance", summary = "Update or archive a payee", params(("id" = Uuid, Path, description = "Payee id")), request_body = PayeeBody, responses((status = 204, description = "Done"), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn update_payee(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(id): Path<Uuid>, Json(b): Json<PayeeBody>) -> ApiResult<StatusCode> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_WRITE).await?;
     repo::payee_update(&st.db, ws, id, &b.name, b.default_account_id, b.contact_id, b.archived.unwrap_or(false), audit_ctx(&p, &ci)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(get, path = "/api/v1/finance/tags", tag = "finance", summary = "List tags", responses((status = 200, description = "OK", body = Vec<life_finance::repo::TagRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn tags(State(st): State<AppState>, Authed(p): Authed) -> ApiResult<Json<Vec<repo::TagRow>>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_READ).await?;
     Ok(Json(repo::tag_list(&st.db, ws).await?))
 }
 
 // Transactions -----------------------------------------------------------------------------------------------
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct TxQuery {
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
@@ -143,6 +156,7 @@ pub struct TxQuery {
     before_id: Option<Uuid>,
 }
 
+#[utoipa::path(get, path = "/api/v1/finance/transactions", tag = "finance", summary = "List transactions (filters, keyset paging)", params(TxQuery), responses((status = 200, description = "OK", body = Vec<life_finance::repo::TransactionRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn list_transactions(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<TxQuery>) -> ApiResult<Json<Vec<repo::TransactionRow>>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_READ).await?;
     let f = repo::TransactionFilter {
@@ -161,12 +175,13 @@ pub async fn list_transactions(State(st): State<AppState>, Authed(p): Authed, Qu
     Ok(Json(repo::transaction_list(&st.db, ws, &f).await?))
 }
 
+#[utoipa::path(get, path = "/api/v1/finance/transactions/{id}", tag = "finance", summary = "Get one transaction", params(("id" = Uuid, Path, description = "Transaction id")), responses((status = 200, description = "OK", body = life_finance::repo::TransactionRow), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn get_transaction(State(st): State<AppState>, Authed(p): Authed, Path(id): Path<Uuid>) -> ApiResult<Json<repo::TransactionRow>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_READ).await?;
     Ok(Json(repo::transaction_get(&st.db, ws, id).await?.ok_or(AppError::NotFound)?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct TxBody {
     booking_date: NaiveDate,
     description: String,
@@ -200,35 +215,42 @@ impl TxBody {
     }
 }
 
+#[utoipa::path(post, path = "/api/v1/finance/transactions", tag = "finance", summary = "Create a transaction (send an Idempotency-Key header)", params(("Idempotency-Key" = Option<String>, Header, description = "Makes retries safe")), request_body = TxBody, responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn create_transaction(State(st): State<AppState>, ci: ClientInfo, headers: HeaderMap, Authed(p): Authed, Json(b): Json<TxBody>) -> ApiResult<Json<Value>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_WRITE).await?;
     let (input, _) = b.into_input()?;
     let key = headers.get("idempotency-key").and_then(|v| v.to_str().ok()).filter(|k| !k.is_empty() && k.len() <= 100);
     let id = repo::transaction_create(&st.db, ws, p.user_id, &input, key, audit_ctx(&p, &ci)).await?;
+    crate::telemetry::finance_write("transaction_created");
     Ok(Json(json!({ "id": id })))
 }
 
+#[utoipa::path(put, path = "/api/v1/finance/transactions/{id}", tag = "finance", summary = "Edit a transaction (send the version you loaded)", params(("id" = Uuid, Path, description = "Transaction id")), request_body = TxBody, responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn update_transaction(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(id): Path<Uuid>, Json(b): Json<TxBody>) -> ApiResult<Json<Value>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_WRITE).await?;
     let (input, version) = b.into_input()?;
     let version = version.ok_or_else(|| AppError::BadRequest("version is required when updating".into()))?;
     let new_version = repo::transaction_update(&st.db, ws, p.user_id, id, version, &input, audit_ctx(&p, &ci)).await?;
+    crate::telemetry::finance_write("transaction_updated");
     Ok(Json(json!({ "id": id, "version": new_version })))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct VoidBody {
     reason: String,
 }
 
+#[utoipa::path(post, path = "/api/v1/finance/transactions/{id}/void", tag = "finance", summary = "Void a transaction with a reason", params(("id" = Uuid, Path, description = "Transaction id")), request_body = VoidBody, responses((status = 204, description = "Done"), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn void_transaction(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(id): Path<Uuid>, Json(b): Json<VoidBody>) -> ApiResult<StatusCode> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_WRITE).await?;
     repo::transaction_void(&st.db, ws, p.user_id, id, &b.reason, audit_ctx(&p, &ci)).await?;
+    crate::telemetry::finance_write("transaction_voided");
     Ok(StatusCode::NO_CONTENT)
 }
 
 // Reports ------------------------------------------------------------------------------------------------------
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct RangeQ {
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
@@ -243,18 +265,21 @@ fn range(q: &RangeQ) -> (Option<NaiveDate>, Option<NaiveDate>) {
     (from, to)
 }
 
+#[utoipa::path(get, path = "/api/v1/finance/reports/monthly-summary", tag = "reports", summary = "Income, spending and net per month", params(RangeQ), responses((status = 200, description = "OK", body = Vec<life_finance::repo::MonthlyRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn monthly_summary(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<RangeQ>) -> ApiResult<Json<Vec<repo::MonthlyRow>>> {
     let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
     let (from, to) = range(&q);
     Ok(Json(repo::report_monthly_summary(&st.db, ws, from, to).await?))
 }
 
+#[utoipa::path(get, path = "/api/v1/finance/reports/spending", tag = "reports", summary = "Spending by category", params(RangeQ), responses((status = 200, description = "OK", body = Vec<life_finance::repo::SpendingRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn spending(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<RangeQ>) -> ApiResult<Json<Vec<repo::SpendingRow>>> {
     let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
     let (from, to) = range(&q);
     Ok(Json(repo::report_spending(&st.db, ws, from, to, q.depth.unwrap_or(2)).await?))
 }
 
+#[utoipa::path(get, path = "/api/v1/finance/reports/by-contact", tag = "reports", summary = "Money sent to and received from people", params(RangeQ), responses((status = 200, description = "OK", body = Vec<life_finance::repo::ContactReportRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn by_contact(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<RangeQ>) -> ApiResult<Json<Vec<repo::ContactReportRow>>> {
     let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
     let (from, to) = range(&q);

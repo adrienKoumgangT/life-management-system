@@ -19,8 +19,15 @@ chrono.workspace = true
 uuid.workspace = true
 tracing.workspace = true
 sqlx.workspace = true
-axum = "0.7"
-axum-extra = { version = "0.9", features = ["cookie"] }
-tower-http = { version = "0.5", features = ["trace"] }
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+utoipa.workspace = true
+utoipa-swagger-ui.workspace = true
+axum = "0.8"
+axum-extra = { version = "0.10", features = ["cookie"] }
+tower-http = { version = "0.6", features = ["trace"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 time = "0.3"
+metrics = "0.24"
+metrics-exporter-prometheus = { version = "0.16", default-features = false }
+
+[build-dependencies]
+zip = "~2.2"

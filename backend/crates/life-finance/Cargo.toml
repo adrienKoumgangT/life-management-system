@@ -11,6 +11,8 @@ serde_json.workspace = true
 chrono.workspace = true
 uuid.workspace = true
 sqlx.workspace = true
+metrics = "0.24"
+utoipa = { version = "6.0.0", features = ["chrono", "uuid"] }
 
 [dev-dependencies]
 proptest = "1"

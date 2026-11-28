@@ -10,21 +10,23 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+#[utoipa::path(get, path = "/api/v1/tokens", tag = "tokens", summary = "List my API tokens", responses((status = 200, description = "OK", body = Vec<life_core::repo::token::TokenRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = [])))]
 pub async fn list(State(st): State<AppState>, Authed(p): Authed) -> ApiResult<Json<Vec<repo::token::TokenRow>>> {
     p.require_session()?;
     authz::require(&st.db, &p, perm::TOKEN_MANAGE).await?;
     Ok(Json(repo::token::list(&st.db, p.user_id).await?))
 }
 
-#[derive(Deserialize)]
-pub struct CreateReq {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct CreateTokenReq {
     name: String,
     scopes: Vec<String>,
     expires_in_days: Option<i64>,
 }
 
 /// The secret is shown once. Scopes can only narrow the creator's current permissions.
-pub async fn create(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Json(req): Json<CreateReq>) -> ApiResult<Json<Value>> {
+#[utoipa::path(post, path = "/api/v1/tokens", tag = "tokens", summary = "Create an API token; the secret is shown once (needs step-up)", request_body = CreateTokenReq, responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = [])))]
+pub async fn create(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Json(req): Json<CreateTokenReq>) -> ApiResult<Json<Value>> {
     p.require_session()?;
     let ws = authz::require(&st.db, &p, perm::TOKEN_MANAGE).await?;
     p.require_step_up(Duration::minutes(10))?;
@@ -42,6 +44,7 @@ pub async fn create(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authe
     Ok(Json(json!({ "id": id, "token": format!("lpat_{id}_{secret}") })))
 }
 
+#[utoipa::path(delete, path = "/api/v1/tokens/{id}", tag = "tokens", summary = "Revoke an API token", params(("id" = Uuid, Path, description = "Token id")), responses((status = 204, description = "Done"), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = [])))]
 pub async fn revoke(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
     p.require_session()?;
     repo::token::revoke(&st.db, p.user_id, id).await?;

@@ -1,13 +1,14 @@
 //! RFC 6238 TOTP (SHA-1, 6 digits, 30 s), accepting one step of clock skew either way.
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac}; // hmac 0.13: `new_from_slice` now comes from KeyInit
 use sha1::Sha1;
 
 const STEP_SECS: u64 = 30;
 
 fn code_at(secret: &[u8], counter: u64) -> String {
-    let mut mac = Hmac::<Sha1>::new_from_slice(secret).expect("HMAC accepts any key length");
+    let mut mac = <Hmac<Sha1> as KeyInit>::new_from_slice(secret).expect("HMAC accepts any key length");
     mac.update(&counter.to_be_bytes());
-    let h = mac.finalize().into_bytes();
+    let digest = mac.finalize().into_bytes();
+    let h: &[u8] = &digest; // digest 0.11 returns a hybrid-array `Array`, which derefs to a slice
     let off = (h[19] & 0x0f) as usize;
     let bin = u32::from_be_bytes([h[off] & 0x7f, h[off + 1], h[off + 2], h[off + 3]]);
     format!("{:06}", bin % 1_000_000)

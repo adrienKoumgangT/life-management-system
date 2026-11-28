@@ -65,6 +65,11 @@ impl Storage {
         }
     }
 
+    /// Readiness check: the bucket is reachable.
+    pub async fn ping(&self) -> Result<()> {
+        self.internal.head_bucket().bucket(&self.bucket).send().await.map(|_| ()).map_err(|e| err("head_bucket", e))
+    }
+
     /// The browser must send `Content-Type: <mime>` exactly, because it is part of the signature.
     pub async fn presign_put(&self, key: &str, mime: &str, ttl: Duration) -> Result<String> {
         let cfg = PresigningConfig::expires_in(ttl).map_err(|e| err("presign config", e))?;

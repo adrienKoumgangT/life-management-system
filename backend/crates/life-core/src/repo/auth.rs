@@ -51,7 +51,7 @@ pub async fn user_auth_get(db: &Db, email: &str) -> Result<Option<UserAuth>> {
         .await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct UserProfile {
     pub id: Uuid,
     pub email: String,
@@ -123,7 +123,7 @@ pub async fn session_resolve(db: &Db, id_hash: &[u8]) -> Result<Option<SessionIn
         .await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct SessionRow {
     pub id: Uuid,
     pub ip: Option<String>,

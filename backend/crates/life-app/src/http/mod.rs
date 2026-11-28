@@ -6,13 +6,14 @@ mod extract;
 mod files;
 mod finance;
 mod me;
+pub mod openapi;
 mod tokens;
 mod workspaces;
 
 use crate::state::AppState;
 use axum::{
     extract::Request,
-    http::{header::AUTHORIZATION, Method},
+    http::{header::AUTHORIZATION, Method, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, patch, post, put},
@@ -20,11 +21,15 @@ use axum::{
 };
 use error::ApiError;
 use life_core::AppError;
-use tower_http::trace::TraceLayer;
+use tower_http::trace::{DefaultOnResponse, TraceLayer};
+use tracing::Level;
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
 
 pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/health", get(health))
+        .route("/readyz", get(ready))
         .route("/setup", get(auth::setup))
         // auth
         .route("/auth/register", post(auth::register))
@@ -33,7 +38,7 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/logout", post(auth::logout))
         .route("/auth/step-up", post(auth::step_up))
         .route("/auth/sessions", get(auth::sessions))
-        .route("/auth/sessions/:id", delete(auth::revoke_session))
+        .route("/auth/sessions/{id}", delete(auth::revoke_session))
         .route("/auth/totp/begin", post(auth::totp_begin))
         .route("/auth/totp/confirm", post(auth::totp_confirm))
         .route("/auth/totp", delete(auth::totp_disable))
@@ -43,32 +48,32 @@ pub fn router(state: AppState) -> Router {
         // workspaces
         .route("/workspaces", get(workspaces::list).post(workspaces::create))
         .route("/workspaces/members", get(workspaces::members).post(workspaces::add_member))
-        .route("/workspaces/members/:user_id", patch(workspaces::set_role).delete(workspaces::remove_member))
+        .route("/workspaces/members/{user_id}", patch(workspaces::set_role).delete(workspaces::remove_member))
         // tokens
         .route("/tokens", get(tokens::list).post(tokens::create))
-        .route("/tokens/:id", delete(tokens::revoke))
+        .route("/tokens/{id}", delete(tokens::revoke))
         // files
         .route("/files", get(files::list))
         .route("/files/upload-url", post(files::upload_url))
-        .route("/files/:id/complete", post(files::complete))
-        .route("/files/:id/download-url", get(files::download_url))
+        .route("/files/{id}/complete", post(files::complete))
+        .route("/files/{id}/download-url", get(files::download_url))
         // contacts
         .route("/contacts", get(contacts::list).post(contacts::create))
-        .route("/contacts/:id", patch(contacts::update).delete(contacts::archive))
-        .route("/contacts/:id/restore", post(contacts::restore))
+        .route("/contacts/{id}", patch(contacts::update).delete(contacts::archive))
+        .route("/contacts/{id}/restore", post(contacts::restore))
         // finance: accounts
         .route("/finance/accounts", get(finance::accounts).post(finance::create_account))
         .route("/finance/accounts/seed-defaults", post(finance::seed_defaults))
-        .route("/finance/accounts/:id", patch(finance::update_account))
-        .route("/finance/accounts/:id/register", get(finance::register))
+        .route("/finance/accounts/{id}", patch(finance::update_account))
+        .route("/finance/accounts/{id}/register", get(finance::register))
         .route("/finance/balances", get(finance::balances))
         // finance: payees, tags, transactions
         .route("/finance/payees", get(finance::payees).post(finance::create_payee))
-        .route("/finance/payees/:id", patch(finance::update_payee))
+        .route("/finance/payees/{id}", patch(finance::update_payee))
         .route("/finance/tags", get(finance::tags))
         .route("/finance/transactions", get(finance::list_transactions).post(finance::create_transaction))
-        .route("/finance/transactions/:id", get(finance::get_transaction).put(finance::update_transaction))
-        .route("/finance/transactions/:id/void", post(finance::void_transaction))
+        .route("/finance/transactions/{id}", get(finance::get_transaction).put(finance::update_transaction))
+        .route("/finance/transactions/{id}/void", post(finance::void_transaction))
         // finance: reports
         .route("/finance/reports/monthly-summary", get(finance::monthly_summary))
         .route("/finance/reports/spending", get(finance::spending))
@@ -76,14 +81,25 @@ pub fn router(state: AppState) -> Router {
         // audit
         .route("/audit-events", get(audit_log::list));
 
-    Router::new()
-        .nest("/api/v1", v1)
-        .layer(middleware::from_fn(require_csrf_header))
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+    let v1 = v1.route_layer(middleware::from_fn(crate::telemetry::track));
+    let mut app = Router::new().nest("/api/v1", v1);
+    if state.cfg.enable_api_docs {
+        let docs = SwaggerUi::new("/api/docs").url("/api/openapi.json", openapi::ApiDoc::openapi());
+        app = app.merge(Router::<AppState>::from(docs));
+    }
+    let trace = TraceLayer::new_for_http()
+        .make_span_with(|req: &Request| {
+            let request_id = req.headers().get("x-request-id").and_then(|v| v.to_str().ok()).unwrap_or("-");
+            tracing::info_span!("http", method = %req.method(), path = %req.uri().path(), request_id = %request_id)
+        })
+        .on_response(DefaultOnResponse::new().level(Level::INFO));
+    app.layer(middleware::from_fn(require_csrf_header)).layer(trace).with_state(state)
 }
 
-async fn health(axum::extract::State(st): axum::extract::State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
+/// Liveness plus a database round trip.
+#[utoipa::path(get, path = "/api/v1/health", tag = "system", summary = "Liveness (database reachable)",
+    responses((status = 200, description = "OK", body = Object), (status = 500, description = "Database unreachable", body = openapi::ProblemDetails)))]
+pub async fn health(axum::extract::State(st): axum::extract::State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
     life_core::repo::auth::health(&st.db).await?;
     Ok(Json(serde_json::json!({ "status": "ok" })))
 }
@@ -94,8 +110,20 @@ async fn require_csrf_header(req: Request, next: Next) -> Response {
     let unsafe_method = matches!(*req.method(), Method::POST | Method::PUT | Method::PATCH | Method::DELETE);
     let has_bearer = req.headers().contains_key(AUTHORIZATION);
     let has_header = req.headers().get("x-requested-with").map(|v| v.as_bytes() == b"life").unwrap_or(false);
-    if unsafe_method && !has_bearer && !has_header {
+    // Set by the browser, not forgeable by page scripts. Other sites send "cross-site", sibling subdomains "same-site".
+    let same_origin = req.headers().get("sec-fetch-site").map(|v| v.as_bytes() == b"same-origin").unwrap_or(false);
+    if unsafe_method && !has_bearer && !has_header && !same_origin {
         return ApiError(AppError::Forbidden("missing X-Requested-With header".into())).into_response();
     }
     next.run(req).await
+}
+
+/// Readiness: database and object storage both reachable. Returns 503 with the failing part otherwise.
+#[utoipa::path(get, path = "/api/v1/readyz", tag = "system", summary = "Readiness (database and object storage)",
+    responses((status = 200, description = "Ready", body = Object), (status = 503, description = "Not ready", body = Object)))]
+pub async fn ready(axum::extract::State(st): axum::extract::State<AppState>) -> (StatusCode, Json<serde_json::Value>) {
+    let db = life_core::repo::auth::health(&st.db).await.is_ok();
+    let storage = st.storage.ping().await.is_ok();
+    let code = if db && storage { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
+    (code, Json(serde_json::json!({ "status": if db && storage { "ready" } else { "not_ready" }, "database": db, "storage": storage })))
 }

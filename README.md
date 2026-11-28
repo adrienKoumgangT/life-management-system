@@ -21,8 +21,8 @@ life/
 make up            # creates .env with random secrets, builds, starts everything
 open http://localhost:8080
 ```
-The first account you register becomes the owner of its workspace. After that registration is
-closed unless `ALLOW_REGISTRATION=true`.
+The first account you register becomes the owner of its workspace.
+After that registration is closed unless `ALLOW_REGISTRATION=true`.
 
 | Service | URL | Notes |
 |---|---|---|
@@ -45,19 +45,27 @@ Useful: `make logs`, `make psql`, `make db-test`, `make reset` (destroys data).
 
 ## Ledger (M2)
 
-Accounts tree, double-entry transactions, balances, payees, people (contacts), tags, per-account register with running
-balance, and monthly reports (income and spending, spending by category, money sent to and received from people).
+Accounts tree, double-entry transactions, balances, payees, people (contacts), tags, per-account register with running balance,
+and monthly reports (income and spending, spending by category, money sent to and received from people).
 Start with `docs/guides/tracking-a-month.md`. Rules: `docs/adr/0004-double-entry-ledger.md`.
 Run `make db-test-ledger` to check the ledger invariants against the database.
 
+## Operations (M2b)
+
+- **API docs:** Swagger UI at http://localhost:8080/api/docs (generated from the code; disable with `ENABLE_API_DOCS=false`).
+- **Observability:** `make obs-up` starts Prometheus, Alertmanager, Grafana (http://localhost:3000), Loki and exporters.
+- **Health:** `/api/v1/health`, `/api/v1/readyz`, container health checks.
+- **Backups and CI:** `make backup`, `.github/workflows/ci.yml`.
+Details in `docs/observability.md`.
+
 ## Adding a database capability
 
-1. New migration in `db/migrations/NNNN_name.sql` creating `api.some_function` (`SECURITY DEFINER`,
-   `SET search_path = pg_catalog, core, pg_temp`). Grants are automatic (default privileges).
+1. New migration in `db/migrations/NNNN_name.sql` creating `api.some_function` (`SECURITY DEFINER`, `SET search_path = pg_catalog, core, pg_temp`).
+Grants are automatic (default privileges).
 2. A typed wrapper in `backend/crates/life-core/src/repo/`.
 3. Raise business errors with `ERRCODE 'LF400|LF403|LF404|LF409|LF423'`; they map to HTTP statuses.
 
 ## Status of this scaffold
 
-Written without a Rust toolchain or Docker available, so it has **not been compiled or run yet**. Expect a
-few compile errors on first `cargo build`; see "First run checklist" in `docs/README.md`.
+Written without a Rust toolchain or Docker available, so it has **not been compiled or run yet**.
+Expect a few compile errors on first `cargo build`; see "First run checklist" in `docs/README.md`.

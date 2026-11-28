@@ -4,7 +4,7 @@ use serde::Serialize;
 use sqlx::FromRow;
 use uuid::Uuid;
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct WorkspaceRow {
     pub id: Uuid,
     pub name: String,
@@ -28,7 +28,7 @@ pub async fn list(db: &Db, user_id: Uuid) -> Result<Vec<WorkspaceRow>> {
         .await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct MemberRow {
     pub user_id: Uuid,
     pub email: String,

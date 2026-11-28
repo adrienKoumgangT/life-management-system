@@ -1,0 +1,26 @@
+# Alerts are grouped and visible in the Alertmanager UI (http://localhost:9093) and in Grafana.
+# To be notified, add a real receiver below and point `route.receiver` at it. Examples:
+#
+#   receivers:
+#     - name: telegram
+#       telegram_configs:
+#         - bot_token: "123456:ABC..."
+#           chat_id: 123456789
+#     - name: email
+#       email_configs:
+#         - to: you@example.com
+#           from: alerts@example.com
+#           smarthost: smtp.example.com:587
+#           auth_username: alerts@example.com
+#           auth_password: "..."
+#     - name: webhook
+#       webhook_configs:
+#         - url: https://hooks.example.com/life
+route:
+  receiver: default
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: default

@@ -21,16 +21,22 @@ Status legend: **done** (built and running), **built** (code written, needs the 
 - Hash-chained append-only audit log.
 - Web app: sign in, security settings, members, files, audit log.
 
-### M2: Ledger MVP (built, one fix and one trial left)
+### M2: Ledger MVP (built, one trial left)
 - Account tree with a starter chart of accounts, double-entry transactions with splits and transfers.
 - Balances with roll-up, per-account register with running balance, payees, tags.
 - People (contacts): record who money was sent to or received from, with a report per person.
 - Edit with version check, void with reason, idempotent create, audit written in the same transaction.
 - Reports: monthly income, spending and net; spending by category; money by person.
-- Still to do:
-  - Apply migration `0012_balance_trigger_definer.sql` (fixes "permission denied for schema finance" on create).
-  - Run `make db-test-ledger` and `cargo test`.
-  - Track one real month and match every balance to the bank (`docs/guides/tracking-a-month.md`).
+- Migration `0012` fixes the deferred balance trigger permission error.
+- Still to do: run `make db-test-ledger` and `cargo test`, then track one real month and match every balance to the bank (`docs/guides/tracking-a-month.md`).
+
+### M2b: Operations and API docs (built, needs first run)
+- Swagger UI and OpenAPI document generated from the handlers (`/api/docs`).
+- Prometheus metrics from the API (HTTP, per-routine database timings, sign-in and ledger events), Alertmanager with alert rules.
+- Grafana dashboards (API, Infrastructure, Logs), Loki and Alloy for container logs, exporters for Postgres and nginx, black-box probes.
+- Liveness and readiness endpoints, container health checks, JSON logs with request ids.
+- Backup and restore scripts, CI workflow (backend, frontend, database tests, Compose validation).
+- Details: `docs/observability.md`.
 
 ## Next
 
@@ -53,6 +59,7 @@ Status legend: **done** (built and running), **built** (code written, needs the 
 - Small stateless Python service: bank statement and receipt extraction from PDF and scans.
 - Balance check on every statement (opening + rows = closing).
 - Per-bank parsers with test fixtures; everything lands in the review inbox.
+- Distributed tracing (OpenTelemetry) is worth adding here, once there are two services.
 - Exit check: 90% of rows approved without edits.
 
 ### M6: Bank sync and insights
@@ -76,9 +83,9 @@ Status legend: **done** (built and running), **built** (code written, needs the 
 | Invite members who have no account yet | Onboarding is two steps today |
 | Account settings screen (rename, close) | The API exists, the screen does not |
 | Authorization matrix test | Proves every role can only do what it should, across workspaces |
-| OpenAPI document and generated client | Hand-written types can drift |
+| Migrate hand-written frontend types to the generated OpenAPI types | Removes drift between API and UI |
 | Integration tests against a real Postgres, Playwright end-to-end tests | Catch bugs like the deferred-trigger permission error earlier |
-| HTTPS reverse proxy and backups | Needed before real use outside localhost |
+| HTTPS reverse proxy, off-machine backups, a tested restore | Needed before real use outside localhost |
 
 ## Decisions that apply to every milestone
 - Money is integer minor units plus a currency code; no floats in storage or calculations.

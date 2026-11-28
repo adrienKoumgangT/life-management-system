@@ -8,7 +8,7 @@ use sqlx::{types::Json, FromRow};
 use uuid::Uuid;
 
 // Accounts ------------------------------------------------------------------------------------------------
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct AccountRow {
     pub id: Uuid,
     pub parent_id: Option<Uuid>,
@@ -45,7 +45,7 @@ pub async fn account_update(db: &Db, ws: Uuid, id: Uuid, name: &str, institution
     db.procedure("api.account_update").arg(ws).arg(id).arg(name).arg(institution).arg(closed_on).arg(ctx).exec().await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct BalanceRow {
     pub account_id: Uuid,
     pub currency: String,
@@ -61,7 +61,7 @@ pub async fn seed_defaults(db: &Db, ws: Uuid, ctx: Value) -> Result<i32> {
     db.function("api.finance_seed_defaults").arg(ws).arg(ctx).scalar().await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct RegisterRow {
     pub transaction_id: Uuid,
     pub booking_date: NaiveDate,
@@ -91,7 +91,7 @@ pub async fn account_register(db: &Db, ws: Uuid, account_id: Uuid, q: &RegisterQ
 }
 
 // Payees and tags -----------------------------------------------------------------------------------------
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct PayeeRow {
     pub id: Uuid,
     pub name: String,
@@ -114,7 +114,7 @@ pub async fn payee_update(db: &Db, ws: Uuid, id: Uuid, name: &str, default_accou
     db.procedure("api.payee_update").arg(ws).arg(id).arg(name).arg(default_account_id).arg(contact_id).arg(archived).arg(ctx).exec().await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct TagRow {
     pub name: String,
     pub tx_count: i64,
@@ -125,7 +125,7 @@ pub async fn tag_list(db: &Db, ws: Uuid) -> Result<Vec<TagRow>> {
 }
 
 // Transactions ---------------------------------------------------------------------------------------------
-#[derive(Debug, serde::Deserialize, Serialize)]
+#[derive(Debug, serde::Deserialize, Serialize, utoipa::ToSchema)]
 pub struct PostingView {
     pub account_id: Uuid,
     pub account_path: String,
@@ -134,7 +134,7 @@ pub struct PostingView {
     pub memo: Option<String>,
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct TransactionRow {
     pub id: Uuid,
     pub booking_date: NaiveDate,
@@ -151,6 +151,7 @@ pub struct TransactionRow {
     pub updated_at: DateTime<Utc>,
     pub voided_at: Option<DateTime<Utc>>,
     pub void_reason: Option<String>,
+    #[schema(value_type = Vec<PostingView>)]
     pub postings: Json<Vec<PostingView>>,
     pub tags: Vec<String>,
 }
@@ -213,7 +214,7 @@ pub async fn transaction_list(db: &Db, ws: Uuid, f: &TransactionFilter) -> Resul
 }
 
 // Reports --------------------------------------------------------------------------------------------------
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct MonthlyRow {
     pub month: NaiveDate,
     pub currency: String,
@@ -226,7 +227,7 @@ pub async fn report_monthly_summary(db: &Db, ws: Uuid, from: Option<NaiveDate>, 
     db.function("api.report_monthly_summary").arg(ws).arg(from).arg(to).rows().await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct SpendingRow {
     pub category: String,
     pub currency: String,
@@ -238,7 +239,7 @@ pub async fn report_spending(db: &Db, ws: Uuid, from: Option<NaiveDate>, to: Opt
     db.function("api.report_spending").arg(ws).arg(from).arg(to).arg(depth).rows().await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct ContactReportRow {
     pub contact_id: Uuid,
     pub contact_name: String,

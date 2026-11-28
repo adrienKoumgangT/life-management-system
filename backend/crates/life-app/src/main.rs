@@ -1,6 +1,7 @@
 mod config;
 mod http;
 mod state;
+mod telemetry;
 
 use anyhow::Context;
 use life_core::{crypto, crypto::Cipher, db::Db, storage::Storage};
@@ -10,15 +11,37 @@ use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    init_logging();
 
     match std::env::args().nth(1).as_deref().unwrap_or("serve") {
         "migrate" => migrate().await,
         "serve" => serve().await,
-        other => anyhow::bail!("unknown command {other:?} (expected `serve` or `migrate`)"),
+        "healthcheck" => healthcheck().await,
+        other => anyhow::bail!("unknown command {other:?} (expected `serve`, `migrate` or `healthcheck`)"),
     }
+}
+
+/// LOG_FORMAT=json emits one JSON object per line (for Loki); anything else is human-readable.
+fn init_logging() {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    if std::env::var("LOG_FORMAT").as_deref() == Ok("json") {
+        tracing_subscriber::fmt().json().with_env_filter(filter).init();
+    } else {
+        tracing_subscriber::fmt().with_env_filter(filter).init();
+    }
+}
+
+/// Used by the container healthcheck (the runtime image has no curl): GET /api/v1/health on localhost.
+async fn healthcheck() -> anyhow::Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
+    let port = addr.rsplit(':').next().unwrap_or("8080");
+    let mut stream = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}")).await?;
+    stream.write_all(b"GET /api/v1/health HTTP/1.0\r\nHost: localhost\r\n\r\n").await?;
+    let mut buf = String::new();
+    stream.read_to_string(&mut buf).await?;
+    anyhow::ensure!(buf.starts_with("HTTP/1.1 200") || buf.starts_with("HTTP/1.0 200"), "unhealthy: {}", buf.lines().next().unwrap_or(""));
+    Ok(())
 }
 
 /// Applies db/migrations as the owner role (DATABASE_ADMIN_URL), then exits.
@@ -32,6 +55,14 @@ async fn migrate() -> anyhow::Result<()> {
 
 async fn serve() -> anyhow::Result<()> {
     let cfg = config::Config::from_env()?;
+    let metrics_handle = telemetry::install()?;
+    if let Some(addr) = cfg.metrics_addr.clone() {
+        tokio::spawn(async move {
+            if let Err(e) = telemetry::serve(addr, metrics_handle).await {
+                tracing::error!(error = ?e, "metrics server stopped");
+            }
+        });
+    }
     let db = Db::connect(&cfg.database_url, 10).await.context("connecting to postgres as app_api")?;
 
     let storage = Storage::new(&cfg.storage);
@@ -60,6 +91,7 @@ async fn serve() -> anyhow::Result<()> {
         cfg: Arc::new(cfg.clone()),
     };
 
+    telemetry::spawn_pool_gauges(state.db.clone());
     let listener = tokio::net::TcpListener::bind(&cfg.bind_addr).await?;
     tracing::info!(addr = %cfg.bind_addr, "listening");
     axum::serve(listener, http::router(state))

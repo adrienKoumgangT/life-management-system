@@ -31,7 +31,7 @@ pub async fn record(db: &Db, e: &AuditEntry<'_>) -> Result<i64> {
         .await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct AuditRow {
     pub id: i64,
     pub occurred_at: DateTime<Utc>,
@@ -40,6 +40,7 @@ pub struct AuditRow {
     pub resource_type: Option<String>,
     pub resource_id: Option<Uuid>,
     pub ip: Option<String>,
+    #[schema(value_type = Option<Object>)]
     pub metadata: Option<serde_json::Value>,
 }
 

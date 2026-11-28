@@ -1,7 +1,7 @@
 use super::error::ApiError;
 use crate::{config::Config, state::AppState};
 use axum::{
-    async_trait,
+    // async_trait,
     extract::FromRequestParts,
     http::{header::{AUTHORIZATION, USER_AGENT}, request::Parts},
 };
@@ -59,7 +59,7 @@ async fn resolve_token(st: &AppState, token: &str) -> Result<Principal, AppError
     })
 }
 
-#[async_trait]
+// #[async_trait]
 impl FromRequestParts<AppState> for Authed {
     type Rejection = ApiError;
     async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, Self::Rejection> {
@@ -71,7 +71,7 @@ impl FromRequestParts<AppState> for Authed {
     }
 }
 
-#[async_trait]
+// #[async_trait]
 impl FromRequestParts<AppState> for Pending {
     type Rejection = ApiError;
     async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, Self::Rejection> {
@@ -87,7 +87,7 @@ pub struct ClientInfo {
     pub request_id: Option<String>,
 }
 
-#[async_trait]
+// #[async_trait]
 impl<S: Send + Sync> FromRequestParts<S> for ClientInfo {
     type Rejection = std::convert::Infallible;
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
@@ -137,6 +137,7 @@ pub async fn audit(
     };
     if let Err(e) = repo::audit::record(&st.db, &entry).await {
         tracing::error!(error = ?e, action, "audit write failed");
+        crate::telemetry::audit_failure();
     }
 }
 

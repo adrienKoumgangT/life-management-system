@@ -3,6 +3,7 @@
 - `design/` Design document for Core, Auth and Finance (export the Claude doc to Markdown here).
 - `adr/` Architecture decision records (0004 ledger, 0005 contacts and payees).
 - `guides/` How-to guides, starting with `tracking-a-month.md`.
+- `observability.md` Metrics, logs, dashboards, alerts, Swagger, health checks, backups.
 
 ## Milestone status
 
@@ -11,6 +12,7 @@
 | M0 Foundations: repo, Compose, Postgres, RustFS, migrations, API skeleton, web shell | scaffolded |
 | M1 Auth core: users, workspaces, password + TOTP + recovery codes, sessions, PATs, RBAC, audit, step-up | scaffolded; passkeys not yet |
 | M2 Ledger MVP: accounts tree, transactions with postings, balances, payees, contacts, tags, register, monthly reports | scaffolded (not compiled or run) |
+| M2b Operations: Swagger/OpenAPI, Prometheus, Grafana, Loki, alerts, health checks, backups, CI | scaffolded (not compiled or run) |
 | M3 CSV import and review inbox | next |
 
 ## First run checklist
@@ -24,6 +26,8 @@
 7. `make db-test-ledger` (ledger invariants: balance, idempotency, versions, reports).
 8. Accounts → create starter accounts, record a few transactions, check Reports (see `guides/tracking-a-month.md`).
 9. `cd backend && cargo test` (domain and property tests).
+10. `make obs-up`, open http://localhost:3000 (Grafana, folder Life) and http://localhost:8080/api/docs (Swagger UI).
+11. `make backup`, then restore the dump into a scratch database once.
 
 ## Known gaps in M1
 

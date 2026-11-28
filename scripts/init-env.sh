@@ -10,6 +10,8 @@ sed -i.bak \
   -e "s|^POSTGRES_APP_PASSWORD=.*|POSTGRES_APP_PASSWORD=$(rand 32 32)|" \
   -e "s|^APP_ENCRYPTION_KEY=.*|APP_ENCRYPTION_KEY=$(openssl rand -base64 32)|" \
   -e "s|^RUSTFS_ACCESS_KEY=.*|RUSTFS_ACCESS_KEY=$(rand 24 20)|" \
-  -e "s|^RUSTFS_SECRET_KEY=.*|RUSTFS_SECRET_KEY=$(rand 48 40)|" .env
+  -e "s|^RUSTFS_SECRET_KEY=.*|RUSTFS_SECRET_KEY=$(rand 48 40)|" \
+  -e "s|^GRAFANA_ADMIN_PASSWORD=.*|GRAFANA_ADMIN_PASSWORD=$(rand 24 20)|" \
+  -e "s|^METRICS_DB_PASSWORD=.*|METRICS_DB_PASSWORD=$(rand 32 32)|" .env
 rm -f .env.bak
 echo "Created .env with fresh secrets."

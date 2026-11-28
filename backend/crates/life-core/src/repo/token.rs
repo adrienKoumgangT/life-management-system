@@ -17,7 +17,7 @@ pub async fn create(db: &Db, user_id: Uuid, workspace_id: Uuid, name: &str, secr
         .await
 }
 
-#[derive(Debug, FromRow, Serialize)]
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
 pub struct TokenRow {
     pub id: Uuid,
     pub name: String,

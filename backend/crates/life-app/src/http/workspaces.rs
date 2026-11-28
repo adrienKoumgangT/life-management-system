@@ -9,17 +9,19 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+#[utoipa::path(get, path = "/api/v1/workspaces", tag = "workspaces", summary = "List my workspaces", responses((status = 200, description = "OK", body = Vec<life_core::repo::workspace::WorkspaceRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn list(State(st): State<AppState>, Authed(p): Authed) -> ApiResult<Json<Vec<repo::workspace::WorkspaceRow>>> {
     Ok(Json(repo::workspace::list(&st.db, p.user_id).await?))
 }
 
-#[derive(Deserialize)]
-pub struct CreateReq {
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct CreateWorkspaceReq {
     name: String,
     base_currency: Option<String>,
 }
 
-pub async fn create(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Json(req): Json<CreateReq>) -> ApiResult<Json<Value>> {
+#[utoipa::path(post, path = "/api/v1/workspaces", tag = "workspaces", summary = "Create a workspace", request_body = CreateWorkspaceReq, responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = [])))]
+pub async fn create(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Json(req): Json<CreateWorkspaceReq>) -> ApiResult<Json<Value>> {
     p.require_session()?;
     let currency = req.base_currency.unwrap_or_else(|| "EUR".into()).to_uppercase();
     let id = repo::workspace::create(&st.db, p.user_id, &req.name, &currency).await?;
@@ -27,12 +29,13 @@ pub async fn create(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authe
     Ok(Json(json!({ "id": id })))
 }
 
+#[utoipa::path(get, path = "/api/v1/workspaces/members", tag = "workspaces", summary = "List members of the active workspace", responses((status = 200, description = "OK", body = Vec<life_core::repo::workspace::MemberRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn members(State(st): State<AppState>, Authed(p): Authed) -> ApiResult<Json<Vec<repo::workspace::MemberRow>>> {
     let ws = authz::require(&st.db, &p, perm::MEMBER_READ).await?;
     Ok(Json(repo::workspace::members(&st.db, ws).await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct AddMemberReq {
     email: String,
     role: String,
@@ -49,6 +52,7 @@ async fn guard_owner_role(st: &AppState, p: &life_core::authz::Principal, ws: Uu
     Ok(())
 }
 
+#[utoipa::path(post, path = "/api/v1/workspaces/members", tag = "workspaces", summary = "Add an existing user (needs step-up)", request_body = AddMemberReq, responses((status = 200, description = "OK", body = Object), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn add_member(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Json(req): Json<AddMemberReq>) -> ApiResult<Json<Value>> {
     let ws = authz::require(&st.db, &p, perm::MEMBER_INVITE).await?;
     p.require_step_up(chrono::Duration::minutes(10))?;
@@ -58,11 +62,12 @@ pub async fn add_member(State(st): State<AppState>, ci: ClientInfo, Authed(p): A
     Ok(Json(json!({ "user_id": user_id })))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct SetRoleReq {
     role: String,
 }
 
+#[utoipa::path(patch, path = "/api/v1/workspaces/members/{user_id}", tag = "workspaces", summary = "Change a member role", params(("user_id" = Uuid, Path, description = "User id")), request_body = SetRoleReq, responses((status = 204, description = "Done"), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn set_role(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(user_id): Path<Uuid>, Json(req): Json<SetRoleReq>) -> ApiResult<StatusCode> {
     let ws = authz::require(&st.db, &p, perm::MEMBER_MANAGE).await?;
     guard_owner_role(&st, &p, ws, &req.role).await?;
@@ -71,6 +76,7 @@ pub async fn set_role(State(st): State<AppState>, ci: ClientInfo, Authed(p): Aut
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[utoipa::path(delete, path = "/api/v1/workspaces/members/{user_id}", tag = "workspaces", summary = "Remove a member", params(("user_id" = Uuid, Path, description = "User id")), responses((status = 204, description = "Done"), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn remove_member(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(user_id): Path<Uuid>) -> ApiResult<StatusCode> {
     let ws = authz::require(&st.db, &p, perm::MEMBER_MANAGE).await?;
     repo::workspace::member_remove(&st.db, ws, user_id).await?;
