@@ -45,8 +45,8 @@ impl Modify for SecurityAddon {
         version = "0.2.0",
         description = "Personal life management system: auth, workspaces, files, people and the finance ledger.\n\n\
             **Trying requests:** sign in at the web app first; the browser then sends your session cookie. \
-            Or authorize with a personal access token (Bearer lpat_...). State-changing cookie requests need the \
-            header `X-Requested-With: life` (added automatically by this page).",
+            Or authorize with a personal access token (Bearer lpat_...). State-changing cookie requests are accepted \
+            when the browser marks them same-origin (as it does for this page) or when they carry `X-Requested-With: life`.",
     ),
     paths(
         super::health, super::ready,
@@ -65,6 +65,9 @@ impl Modify for SecurityAddon {
         super::finance::update_payee, super::finance::tags, super::finance::list_transactions, super::finance::get_transaction,
         super::finance::create_transaction, super::finance::update_transaction, super::finance::void_transaction,
         super::finance::monthly_summary, super::finance::spending, super::finance::by_contact,
+        super::imports::start, super::imports::list, super::imports::get, super::imports::rows, super::imports::update_row,
+        super::imports::bulk, super::imports::reapply, super::imports::commit, super::imports::rollback, super::imports::discard,
+        super::imports::rules, super::imports::create_rule, super::imports::update_rule, super::imports::delete_rule,
     ),
     modifiers(&SecurityAddon),
     tags(
@@ -78,6 +81,7 @@ impl Modify for SecurityAddon {
         (name = "people", description = "People and organisations"),
         (name = "finance", description = "Accounts, transactions, payees, tags"),
         (name = "reports", description = "Monthly and per-person reports"),
+        (name = "import", description = "Statement import: review inbox, rules, commit and rollback"),
     )
 )]
 pub struct ApiDoc;

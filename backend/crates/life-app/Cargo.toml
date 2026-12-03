@@ -26,8 +26,11 @@ axum-extra = { version = "0.10", features = ["cookie"] }
 tower-http = { version = "0.6", features = ["trace"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 time = "0.3"
-metrics = "0.24"
-metrics-exporter-prometheus = { version = "0.16", default-features = false }
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
 
 [build-dependencies]
+# utoipa-swagger-ui 8.1.0 builds its UI with the `zip` crate and its build.rs only compiles against zip 2.2.x
+# (zip 2.3+ changed ZipError::InvalidArchive, 2.6+ made ZipFile generic). Keeping the whole tree on zip 2.2.x
+# unblocks the build until we move to utoipa-swagger-ui 9 (which needs axum 0.8). Remove this pin then.
 zip = "~2.2"

@@ -28,6 +28,9 @@
 
 All access goes through `api.*` routines (ADR 0001). The app role cannot read these tables.
 
+`finance.import_batch`, `finance.staged_transaction`, `finance.import_rule`; new columns on `finance.transaction`: `import_batch_id`,
+`import_fingerprint` (unique among non-void transactions), `merchant_key`. Routines: `api.import_*` and `api.rule_*` (migrations `0013`, `0014`).
+
 ### 6.2 Error codes
 
 | Database SQLSTATE | HTTP | API `code` | Meaning |

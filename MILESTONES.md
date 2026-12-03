@@ -38,22 +38,24 @@ Status legend: **done** (built and running), **built** (code written, needs the 
 - Backup and restore scripts, CI workflow (backend, frontend, database tests, Compose validation).
 - Details: `docs/observability.md`.
 
+### M3: Import (built, needs first run)
+- CSV (column auto-detection, separate debit/credit or signed amount, Italian and English numbers), OFX/QFX and QIF.
+- Review inbox: decisions per line, bulk edit, categories proposed by rules and by earlier use of the same merchant.
+- Duplicates: re-importing the same or an overlapping file creates nothing; identical purchases on one day stay separate.
+- Reconciliation: statement lines that match entries typed by hand are linked (marked reconciled) instead of duplicated.
+- Rules (contains, any, regex, direction, amount, account) with "make rule from this line"; atomic commit; rollback of a whole import.
+- Tool: `tools/pdf-to-csv` turns an Intesa PDF statement into the CSV (becomes a service in M5).
+- Still to do: build and run, then import a real month over your hand-entered one.
+
 ## Next
-
-### M3: Import
-- CSV, OFX and QIF import parsed in Rust.
-- Staging area (review inbox) with approve and reject.
-- Duplicate detection and per-import rollback.
-- Categorization rules (payee, text, amount) with "create a rule from this".
-- Exit check: a real bank CSV imports and is reviewed in under 5 minutes.
-
-## Planned
 
 ### M4: Budgets and recurring
 - Budgets by category or tag (for example a trip), with rollover.
 - Recurring transactions and a simple cash-flow forecast.
 - Receipts and invoices attached to transactions (uses the RustFS file service).
 - Exit check: budget vs. actual matches your spreadsheet.
+
+## Planned
 
 ### M5: PDF extraction service
 - Small stateless Python service: bank statement and receipt extraction from PDF and scans.

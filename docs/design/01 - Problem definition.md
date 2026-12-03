@@ -11,6 +11,7 @@ A person's life is managed across many separate tools: a banking app, a spreadsh
 3. **Weak access control for shared use.** A partner, an accountant, or an automation script each need a different slice of access. Consumer tools give all-or-nothing sharing.
 4. **Fragile security for sensitive data.** A system that will hold bank transactions and documents needs strong sign-in, revocable sessions, scoped automation credentials, and an audit trail from the first day, not as an afterthought.
 5. Money is spread over a bank account, a card, cash, and payments to people. Bank apps show a list of transactions but cannot answer simple questions: what did I spend on groceries last month, how much did I send to my brother this year, does my balance match what I think I own. A spreadsheet can answer them but breaks as soon as there are transfers, cards, or splits.
+6. Recording every transaction by hand costs time and invites mistakes, while the bank already has the data. Import must be fast, must not create  duplicates (the same file twice, overlapping periods, entries typed by hand), and must be reversible. It must also keep the ledger rules intact: balanced transactions, integer money, history preserved.
 
 ### 1.3 Vision
 
@@ -48,7 +49,7 @@ M0 and M1 do not deliver any life-management feature yet. They deliver the **fou
 
 ### 1.6 Scope
 
-| In scope (M0 and M1) | Out of scope (later) |
+| In scope | Out of scope (later) |
 | --- | --- |
 | Docker Compose stack: Postgres, RustFS, API, web | Ledger, budgets, import (M2 to M4) |
 | Database function/procedure interface | PDF extraction service (M5) |
@@ -65,6 +66,11 @@ M0 and M1 do not deliver any life-management feature yet. They deliver the **fou
 | Balances with roll-up, register with running balance | Investments, loans with interest |
 | Edit with version check, void with reason, idempotent create | Bank reconciliation flag and statement matching |
 | Reports: monthly summary, spending by category, money by person | Charts beyond simple bars, exports |
+| CSV (auto-detected columns, debit/credit or signed amount), OFX/QFX, QIF | PDF reading inside the app (M5, the Python tool covers it meanwhile) |
+| Staging, review inbox, bulk edit, commit, rollback, discard | Bank sync (M6) |
+| Exact duplicates, possible matches with manual entries (reconciliation) | Matching imported-to-imported transfers |
+| Rules (contains, any, regex, direction, amount, account) and learning from history | Rule learning for payees, fuzzy matching |
+| Original file kept in object storage and linked to the batch | Virus scanning |
 
 
 ### 1.7 Assumptions and constraints

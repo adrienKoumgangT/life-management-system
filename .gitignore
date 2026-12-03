@@ -6,4 +6,6 @@ life-management-system.iml
 /frontend/.idea/
 .env.example
 .env
-
+/tools/pdf-to-csv/.idea/
+/tools/pdf-to-csv/.venv/
+/tools/pdf-to-csv/data/

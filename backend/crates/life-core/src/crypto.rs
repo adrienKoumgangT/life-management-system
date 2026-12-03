@@ -58,8 +58,9 @@ impl Cipher {
     }
 
     pub fn encrypt(&self, plaintext: &[u8]) -> Result<Vec<u8>> {
-        let nonce = Nonce::<U12>::try_from(random_bytes(12).as_slice())
-            .map_err(|_| AppError::internal("nonce length"))?;
+        // aes-gcm 0.11: `Nonce<U12>` is a 12-byte array (it is generic over the SIZE, not over the cipher).
+        // A fresh random 96-bit nonce per message, from the same CSPRNG as everything else here.
+        let nonce = Nonce::<U12>::try_from(random_bytes(12).as_slice()).map_err(|_| AppError::internal("nonce length"))?;
         let ct = self.0.encrypt(&nonce, plaintext).map_err(|_| AppError::internal("encrypt failed"))?;
         let mut out = Vec::with_capacity(12 + ct.len());
         out.extend_from_slice(&nonce);

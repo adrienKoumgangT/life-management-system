@@ -15,15 +15,22 @@
 | Tokens | `GET, POST /tokens`, `DELETE /tokens/{id}` | session | Create requires step-up |
 | Files | `GET /files`, `POST /files/upload-url`, `POST /files/{id}/complete`, `GET /files/{id}/download-url` | permission | Presigned URLs |
 | Audit | `GET /audit-events` | `core:audit:read` | `limit`, `before` |
-| Accounts | `GET, POST /finance/accounts`, `PATCH /finance/accounts/{id}`, `POST /finance/accounts/seed-defaults`, `GET /finance/balances?as_of=` | `finance:account:read` or `write` |
-| Register | `GET /finance/accounts/{id}/register?from&to&children&limit&offset` | `finance:transaction:read` |
-| Transactions | `GET, POST /finance/transactions`, `GET, PUT /finance/transactions/{id}`, `POST /finance/transactions/{id}/void` | `finance:transaction:read` or `write` |
-| Payees and tags | `GET, POST /finance/payees`, `PATCH /finance/payees/{id}`, `GET /finance/tags` | `finance:transaction:read` or `write` |
-| People | `GET, POST /contacts`, `PATCH, DELETE /contacts/{id}`, `POST /contacts/{id}/restore` | `core:contact:read` or `write` |
-| Reports | `GET /finance/reports/monthly-summary`, `/spending`, `/by-contact` (`from`, `to`, `depth`) | `finance:report:read` |
+| Accounts | `GET, POST /finance/accounts`, `PATCH /finance/accounts/{id}`, `POST /finance/accounts/seed-defaults`, `GET /finance/balances?as_of=` | `finance:account:read` or `write` | - |
+| Register | `GET /finance/accounts/{id}/register?from&to&children&limit&offset` | `finance:transaction:read` | - |
+| Transactions | `GET, POST /finance/transactions`, `GET, PUT /finance/transactions/{id}`, `POST /finance/transactions/{id}/void` | `finance:transaction:read` or `write` | - |
+| Payees and tags | `GET, POST /finance/payees`, `PATCH /finance/payees/{id}`, `GET /finance/tags` | `finance:transaction:read` or `write` | - |
+| People | `GET, POST /contacts`, `PATCH, DELETE /contacts/{id}`, `POST /contacts/{id}/restore` | `core:contact:read` or `write` | - |
+| Reports | `GET /finance/reports/monthly-summary`, `/spending`, `/by-contact` (`from`, `to`, `depth`) | `finance:report:read` | - |
 
 
 All state-changing cookie requests need the `X-Requested-With: life` header. Errors use `application/problem+json`.
 
 Create accepts an `Idempotency-Key` header. Update needs the `version` field. Money on the wire is `amount_minor` (integer) plus `currency`.
+
+
+Import:
+permission `finance:import:run`; commit and rollback also need `finance:transaction:write`
+`POST/GET /finance/imports` · `GET/DELETE /finance/imports/{id}` · `GET /finance/imports/{id}/rows` · `PATCH /finance/imports/{id}/rows/{row_id}` ·
+`POST /finance/imports/{id}/rows/bulk` · `POST /finance/imports/{id}/reapply|commit|rollback` · `GET/POST /finance/rules` · `PATCH/DELETE /finance/rules/{id}`.
+All documented in Swagger UI under the tag *import*.
 

@@ -31,3 +31,26 @@ export interface RegisterRow { transaction_id: string; booking_date: string; des
 export interface MonthlyRow { month: string; currency: string; income_minor: number; expense_minor: number; net_minor: number }
 export interface SpendingRow { category: string; currency: string; total_minor: number; tx_count: number }
 export interface ContactReportRow { contact_id: string; contact_name: string; currency: string; sent_minor: number; received_minor: number; tx_count: number }
+
+// Import (M3) ------------------------------------------------------------------------------------------------
+export interface ImportBatch {
+  id: string; account_id: string; account_path: string; file_id: string | null; filename: string | null; format: string; currency: string;
+  status: "review" | "committed" | "rolled_back" | "discarded"; warnings: string[]; created_at: string; committed_at: string | null;
+  rolled_back_at: string | null; rollback_reason: string | null; row_count: number; exact_count: number; possible_count: number;
+  create_count: number; link_count: number; skip_count: number; undecided_count: number; needs_category_count: number; created_tx: number;
+}
+export interface Proposal {
+  category_account_id: string | null; payee_id: string | null; contact_id: string | null; tags: string[]; description: string | null;
+  source: string; rule_id: string | null; rule_name: string | null;
+}
+export interface StagedRow {
+  id: string; row_no: number; booking_date: string; value_date: string | null; description: string; amount_minor: number; currency: string;
+  merchant_key: string; external_id: string | null; dup_kind: "exact" | "possible" | null; decision: "create" | "link" | "skip" | null;
+  proposal: Proposal; match_transaction_id: string | null; match_description: string | null; match_date: string | null; transaction_id: string | null;
+}
+export interface RuleConditions {
+  account_id?: string | null; contains: string[]; contains_any: string[]; regex?: string | null; direction?: "in" | "out" | null;
+  amount_min_minor?: number | null; amount_max_minor?: number | null;
+}
+export interface RuleActions { category_account_id?: string | null; payee_id?: string | null; contact_id?: string | null; tags: string[]; description?: string | null }
+export interface ImportRule { id: string; name: string; priority: number; active: boolean; conditions: RuleConditions; actions: RuleActions }

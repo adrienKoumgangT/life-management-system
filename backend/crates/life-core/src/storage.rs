@@ -114,6 +114,19 @@ impl Storage {
         }
     }
 
+    /// Reads a (small) object into memory, e.g. a bank statement to parse. Refuses anything larger than `max` bytes.
+    pub async fn get_bytes(&self, key: &str, max: usize) -> Result<Vec<u8>> {
+        let out = self.internal.get_object().bucket(&self.bucket).key(key).send().await.map_err(|e| err("get_object", e))?;
+        if out.content_length().map(|l| l as usize > max).unwrap_or(false) {
+            return Err(AppError::BadRequest(format!("the file is larger than {} MB", max / 1024 / 1024)));
+        }
+        let data = out.body.collect().await.map_err(|e| err("read body", e))?.into_bytes();
+        if data.len() > max {
+            return Err(AppError::BadRequest(format!("the file is larger than {} MB", max / 1024 / 1024)));
+        }
+        Ok(data.to_vec())
+    }
+
     pub async fn delete(&self, key: &str) -> Result<()> {
         self.internal.delete_object().bucket(&self.bucket).key(key).send().await.map_err(|e| err("delete_object", e))?;
         Ok(())

@@ -21,5 +21,13 @@
 | A payee's person refills when cleared | Cannot record a person-less transaction with a linked payee | Use another payee or unlink it |
 | Amount headline is the sum of debits | For complex splits it is the size of the movement, not one number | Fine for M2 |
 | No authorization matrix test yet | Cross-workspace regressions are possible | First test to add |
+| Not compiled or run | Compile and runtime errors likely | Build, run the checklist in `docs/README.md` |
+| Transfers between two imported accounts | Appear twice unless one side is skipped | Match against imported transactions' counter-postings |
+| Match heuristic ignores text | A wrong default link is possible | Show similarity, require a click when the date differs by more than 1 day |
+| OFX and QIF lightly tested | Odd exports may fail | Add real samples as fixtures |
+| QIF date order | Ambiguous | Configurable format |
+| Rules only set category, payee, person, tags, description | No splitting of one line into several | Split rules later |
+| Staged rows are deleted when a batch is discarded | No history of discarded reads | Keep if needed |
+
 
 

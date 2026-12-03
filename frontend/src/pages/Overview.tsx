@@ -22,7 +22,7 @@ export function Overview({ me }: { me: Me }) {
       </section>
       <section className="card">
         <h2>Coming next</h2>
-        <p className="muted">CSV import and the review inbox arrive with milestone M3. Until then, record transactions by hand: start on the Accounts page.</p>
+        <p className="muted">Bring in a bank statement on the Import page (CSV, OFX or QIF), or record transactions by hand: start on the Accounts page.</p>
       </section>
     </>
   );

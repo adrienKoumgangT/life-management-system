@@ -1,4 +1,4 @@
-.PHONY: env up down logs reset psql db-test db-test-ledger web-dev api-logs obs-env obs-up obs-up-containers obs-down obs-logs obs-reload dashboards backup
+.PHONY: env up down logs reset psql db-test db-test-ledger db-test-import web-dev api-logs obs-env obs-up obs-up-containers obs-down obs-logs obs-reload dashboards backup
 env:        ; ./scripts/init-env.sh
 up: env     ; docker compose up -d --build
 down:       ; docker compose down
@@ -8,6 +8,7 @@ reset:      ; docker compose down -v   # DESTROYS database and file storage
 psql:       ; docker compose exec postgres psql -U life_owner -d life
 db-test:    ; docker compose exec -T postgres psql -U app_api -d life -v ON_ERROR_STOP=1 < db/tests/isolation.sql
 db-test-ledger: ; docker compose exec -T postgres psql -U app_api -d life -v ON_ERROR_STOP=1 < db/tests/ledger.sql
+db-test-import: ; docker compose exec -T postgres psql -U app_api -d life -v ON_ERROR_STOP=1 < db/tests/import.sql
 web-dev:    ; cd frontend && npm install && npm run dev
 
 OBS = -f docker-compose.yml -f docker-compose.observability.yml

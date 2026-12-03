@@ -94,3 +94,8 @@ h3 { font-size: .95rem; margin: .9rem 0 .3rem; }
 .bar { background: var(--bg); border-radius: 999px; height: .55rem; overflow: hidden; display: block; }
 .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 @media (max-width: 760px) { .barrow { grid-template-columns: 7rem 1fr 6rem; } }
+
+/* M3: import review */
+tr.attention td { background: color-mix(in srgb, var(--notice) 60%, transparent); }
+details.card > summary { cursor: pointer; }
+.notice { margin: .75rem 0; }

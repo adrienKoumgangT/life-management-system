@@ -37,6 +37,15 @@
 | FR-34 | Tags are lower-case labels like `trip:japan-2027`, created on use. | Must |
 | FR-35 | Reports: monthly income, spending and net; spending by category (depth 2); sent and received per person. All per currency. | Must |
 | FR-36 | Every finance write appends an audit event in the same database transaction. | Must |
+| FR-30 | A statement can be read from CSV, OFX or QIF with sensible defaults and overridable settings. | Must |
+| FR-31 | Lines are staged and visible before anything reaches the ledger. | Must |
+| FR-32 | A line already imported is never imported again (exact duplicate), including overlapping files; identical lines on one day stay separate. | Must |
+| FR-33 | A line that matches an entry made by hand (same account and amount, within 4 days) is offered as a link, which reconciles instead of duplicating. | Must |
+| FR-34 | Each line gets a proposed category from rules, otherwise from earlier use of the same merchant. | Must |
+| FR-35 | Rules can be created from a statement line and re-applied to a batch without overwriting manual choices. | Must |
+| FR-36 | Commit is atomic, requires a decision for every line and a category for every line to create, and names the failing line on error. | Must |
+| FR-37 | A committed import can be rolled back; created transactions are voided, linked entries restored. | Must |
+| FR-38 | Every import action is audited in the same transaction as the change. | Must |
 
 
 ### 4.2 Non-functional requirements
@@ -58,5 +67,7 @@
 | NFR-22 | Currencies are ISO codes; decimals follow the currency (JPY has none). |
 | NFR-23 | List endpoints are bounded (50 by default, 200 maximum; register up to 1000). |
 | NFR-24 | Finance reads and writes respect the workspace boundary and the permissions in section 8. |
+| NFR-30 | Amounts are exact: text to minor units without floats; extra precision is refused. |
+| NFR-31 | Files up to 10 MB and 5000 lines; larger files are rejected with a clear message. |
 
 

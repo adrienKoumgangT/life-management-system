@@ -7,7 +7,8 @@ life/
 ├─ backend/     Rust workspace (axum + sqlx). life-core = domain/data access, life-app = HTTP + binary
 ├─ db/          SQL migrations (schema + the `api.*` function/procedure interface) and DB tests
 ├─ frontend/    React + TypeScript (Vite), served by nginx in Docker
-├─ infra/       Container init scripts (Postgres role bootstrap)
+├─ infra/       Container init scripts, Postgres role bootstrap, observability configs
+├─ tools/       Stand-alone helpers (PDF to CSV)
 ├─ docs/        Design doc, ADRs
 ├─ scripts/     Helper scripts
 ├─ docker-compose.yml
@@ -49,6 +50,12 @@ Accounts tree, double-entry transactions, balances, payees, people (contacts), t
 and monthly reports (income and spending, spending by category, money sent to and received from people).
 Start with `docs/guides/tracking-a-month.md`. Rules: `docs/adr/0004-double-entry-ledger.md`.
 Run `make db-test-ledger` to check the ledger invariants against the database.
+
+## Import (M3)
+
+Read a bank statement (CSV, OFX, QIF), review it in an inbox, and commit. Duplicates are recognised (also across overlapping files), lines that
+match entries you typed by hand reconcile them instead of duplicating, categories come from rules and from what you did before, and a
+committed import can be rolled back. Guide: `docs/guides/importing-a-statement.md`. Intesa PDFs: `tools/pdf-to-csv`.
 
 ## Operations (M2b)
 

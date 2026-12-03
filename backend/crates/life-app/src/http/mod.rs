@@ -5,6 +5,7 @@ mod error;
 mod extract;
 mod files;
 mod finance;
+mod imports;
 mod me;
 pub mod openapi;
 mod tokens;
@@ -74,6 +75,17 @@ pub fn router(state: AppState) -> Router {
         .route("/finance/transactions", get(finance::list_transactions).post(finance::create_transaction))
         .route("/finance/transactions/{id}", get(finance::get_transaction).put(finance::update_transaction))
         .route("/finance/transactions/{id}/void", post(finance::void_transaction))
+        // finance: statement import and categorisation rules
+        .route("/finance/imports", get(imports::list).post(imports::start))
+        .route("/finance/imports/{id}", get(imports::get).delete(imports::discard))
+        .route("/finance/imports/{id}/rows", get(imports::rows))
+        .route("/finance/imports/{id}/rows/bulk", post(imports::bulk))
+        .route("/finance/imports/{id}/rows/{row_id}", patch(imports::update_row))
+        .route("/finance/imports/{id}/reapply", post(imports::reapply))
+        .route("/finance/imports/{id}/commit", post(imports::commit))
+        .route("/finance/imports/{id}/rollback", post(imports::rollback))
+        .route("/finance/rules", get(imports::rules).post(imports::create_rule))
+        .route("/finance/rules/{id}", patch(imports::update_rule).delete(imports::delete_rule))
         // finance: reports
         .route("/finance/reports/monthly-summary", get(finance::monthly_summary))
         .route("/finance/reports/spending", get(finance::spending))
@@ -84,6 +96,7 @@ pub fn router(state: AppState) -> Router {
     let v1 = v1.route_layer(middleware::from_fn(crate::telemetry::track));
     let mut app = Router::new().nest("/api/v1", v1);
     if state.cfg.enable_api_docs {
+        // Swagger UI runs on this origin, so its requests carry `Sec-Fetch-Site: same-origin`, which the CSRF check accepts.
         let docs = SwaggerUi::new("/api/docs").url("/api/openapi.json", openapi::ApiDoc::openapi());
         app = app.merge(Router::<AppState>::from(docs));
     }
@@ -104,13 +117,15 @@ pub async fn health(axum::extract::State(st): axum::extract::State<AppState>) ->
     Ok(Json(serde_json::json!({ "status": "ok" })))
 }
 
-/// CSRF defence on top of SameSite=Lax: state-changing requests authenticated by cookie must carry a custom
-/// header, which cross-site forms cannot set. Bearer-token requests are exempt (no ambient credentials).
+/// CSRF defence on top of SameSite=Lax: state-changing requests authenticated by cookie must either carry a custom
+/// header (which cross-site forms cannot set) or be marked `Sec-Fetch-Site: same-origin` by the browser. Bearer-token requests are exempt (no ambient credentials).
 async fn require_csrf_header(req: Request, next: Next) -> Response {
     let unsafe_method = matches!(*req.method(), Method::POST | Method::PUT | Method::PATCH | Method::DELETE);
     let has_bearer = req.headers().contains_key(AUTHORIZATION);
     let has_header = req.headers().get("x-requested-with").map(|v| v.as_bytes() == b"life").unwrap_or(false);
-    // Set by the browser, not forgeable by page scripts. Other sites send "cross-site", sibling subdomains "same-site".
+    // Fetch Metadata: the browser sets `Sec-Fetch-Site` and page scripts cannot forge or change it.
+    // `same-origin` means a page of this very origin (the web app, Swagger UI) started the request; requests started by
+    // another site say `cross-site`, and sibling subdomains say `same-site`, so neither passes this test.
     let same_origin = req.headers().get("sec-fetch-site").map(|v| v.as_bytes() == b"same-origin").unwrap_or(false);
     if unsafe_method && !has_bearer && !has_header && !same_origin {
         return ApiError(AppError::Forbidden("missing X-Requested-With header".into())).into_response();

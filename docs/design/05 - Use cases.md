@@ -24,19 +24,25 @@
 | UC-18 | Upload a file | Member and above | FR-14, FR-15 |
 | UC-19 | Download a file | Any role with `core:file:read` | FR-14 |
 | UC-20 | Review the audit log | Owner, Admin | FR-13 |
-| UC-20 | Create the starter accounts | Owner, Admin, Member |
-| UC-21 | Add or rename an account | Owner, Admin, Member |
-| UC-22 | Record an expense | Member and above |
-| UC-23 | Record income | Member and above |
-| UC-24 | Transfer between my accounts | Member and above |
-| UC-25 | Record a split or custom entry | Member and above |
-| UC-26 | Record money sent to or received from a person | Member and above |
-| UC-27 | Edit a transaction | Member and above |
-| UC-28 | Void a transaction | Member and above |
-| UC-29 | Check an account against the bank (register) | Any role with transaction read |
-| UC-30 | Find transactions (filters, tags, search) | Any role with transaction read |
-| UC-31 | Review the month (reports) | Any role with report read |
-| UC-32 | Manage people and payees | Member and above |
+| UC-20 | Create the starter accounts | Owner, Admin, Member | - |
+| UC-21 | Add or rename an account | Owner, Admin, Member | - |
+| UC-22 | Record an expense | Member and above | - |
+| UC-23 | Record income | Member and above | - |
+| UC-24 | Transfer between my accounts | Member and above | - |
+| UC-25 | Record a split or custom entry | Member and above | - |
+| UC-26 | Record money sent to or received from a person | Member and above | - |
+| UC-27 | Edit a transaction | Member and above | - |
+| UC-28 | Void a transaction | Member and above | - |
+| UC-29 | Check an account against the bank (register) | Any role with transaction read | - |
+| UC-30 | Find transactions (filters, tags, search) | Any role with transaction read | - |
+| UC-31 | Review the month (reports) | Any role with report read | - |
+| UC-32 | Manage people and payees | Member and above | - |
+| UC-40 | Import a statement (upload, read, review, commit) | - | - |
+| UC-41 | Import the same or an overlapping period again | - | - |
+| UC-42 | Reconcile entries typed by hand with the statement | - | -|
+| UC-43 | Create a rule from a statement line | - | - |
+| UC-44 | Roll back an import | - | - |
+| UC-45 | Discard a batch that was read wrongly | - | - |
 
 
 ### 5.2 Detailed use cases

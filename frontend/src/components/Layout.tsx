@@ -7,8 +7,10 @@ import type { Me } from "../api/types";
 const NAV = [
   { to: "/", label: "Overview", end: true },
   { to: "/transactions", label: "Transactions" },
+  { to: "/import", label: "Import" },
   { to: "/accounts", label: "Accounts" },
   { to: "/reports", label: "Reports" },
+  { to: "/rules", label: "Rules" },
   { to: "/contacts", label: "People" },
   { to: "/files", label: "Files" },
   { to: "/members", label: "Members" },

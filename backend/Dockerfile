@@ -4,7 +4,8 @@ WORKDIR /src
 COPY backend/ backend/
 COPY db/ db/
 WORKDIR /src/backend
-RUN cargo build --release -p life-app
+# Use the committed Cargo.lock when there is one, so image builds match local builds.
+RUN if [ -f Cargo.lock ]; then cargo build --release -p life-app --locked; else cargo build --release -p life-app; fi
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
