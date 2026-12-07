@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { get, qs } from "../api/client";
+import { useAccounts } from "../api/queries";
 import type { ContactReportRow, MonthlyRow, SpendingRow } from "../api/types";
 import { fmt } from "../lib/money";
 
@@ -15,6 +17,7 @@ function groupBy<T extends { currency: string }>(rows: T[]): [string, T[]][] {
 }
 
 export function ReportsPage() {
+  const accounts = useAccounts();
   const now = new Date();
   const [month, setMonth] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}`);
   const [y, m] = month.split("-").map(Number);
@@ -58,7 +61,11 @@ export function ReportsPage() {
               <h3>{cur}</h3>
               {rows.map((r) => (
                 <div className="barrow" key={r.category}>
-                  <span className="barlabel">{r.category.replace(/^Expenses:?/, "") || "Expenses"}</span>
+                  <span className="barlabel">{(() => {
+                    const label = r.category.replace(/^Expenses:?/, "") || "Expenses";
+                    const id = accounts.data?.find((a) => a.full_path === r.category)?.id;
+                    return id ? <Link to={`/categories/${id}`}>{label}</Link> : label;
+                  })()}</span>
                   <span className="bar"><span style={{ width: `${Math.max(2, (Math.max(r.total_minor, 0) / max) * 100)}%` }} /></span>
                   <span className="num">{fmt(r.total_minor, cur)}</span>
                 </div>

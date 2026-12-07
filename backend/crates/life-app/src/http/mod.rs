@@ -90,6 +90,11 @@ pub fn router(state: AppState) -> Router {
         .route("/finance/reports/monthly-summary", get(finance::monthly_summary))
         .route("/finance/reports/spending", get(finance::spending))
         .route("/finance/reports/by-contact", get(finance::by_contact))
+        .route("/finance/reports/net-worth", get(finance::net_worth))
+        .route("/finance/reports/category-monthly", get(finance::category_monthly))
+        .route("/finance/reports/category-trend", get(finance::category_trend))
+        .route("/finance/reports/category-breakdown", get(finance::category_breakdown))
+        .route("/finance/reports/contact-trend", get(finance::contact_trend))
         // audit
         .route("/audit-events", get(audit_log::list));
 

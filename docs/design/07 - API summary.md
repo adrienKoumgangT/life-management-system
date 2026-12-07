@@ -34,3 +34,8 @@ permission `finance:import:run`; commit and rollback also need `finance:transact
 `POST /finance/imports/{id}/rows/bulk` · `POST /finance/imports/{id}/reapply|commit|rollback` · `GET/POST /finance/rules` · `PATCH/DELETE /finance/rules/{id}`.
 All documented in Swagger UI under the tag *import*.
 
+Trends:
+permission `finance:report:read`
+`GET /finance/reports/net-worth` · `/category-monthly?kind=expense|income&depth=` · `/category-trend?account_id=` · `/category-breakdown?account_id=` ·
+`/contact-trend?contact_id=` (all accept `from` and `to`). The existing `/monthly-summary` feeds the income and spending chart.
+

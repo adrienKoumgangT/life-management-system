@@ -41,3 +41,9 @@ export function fmt(minor: number, cur: string): string {
   const d = currencyDigits(cur);
   return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, minimumFractionDigits: d, maximumFractionDigits: d }).format(minor / 10 ** d);
 }
+
+/** 123456 -> "€1.2K" for chart axes. */
+export function fmtCompact(minor: number, cur: string): string {
+  const d = currencyDigits(cur);
+  return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, notation: "compact", maximumFractionDigits: 1 }).format(minor / 10 ** d);
+}

@@ -65,6 +65,8 @@ impl Modify for SecurityAddon {
         super::finance::update_payee, super::finance::tags, super::finance::list_transactions, super::finance::get_transaction,
         super::finance::create_transaction, super::finance::update_transaction, super::finance::void_transaction,
         super::finance::monthly_summary, super::finance::spending, super::finance::by_contact,
+        super::finance::net_worth, super::finance::category_monthly, super::finance::category_trend,
+        super::finance::category_breakdown, super::finance::contact_trend,
         super::imports::start, super::imports::list, super::imports::get, super::imports::rows, super::imports::update_row,
         super::imports::bulk, super::imports::reapply, super::imports::commit, super::imports::rollback, super::imports::discard,
         super::imports::rules, super::imports::create_rule, super::imports::update_rule, super::imports::delete_rule,

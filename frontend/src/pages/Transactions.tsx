@@ -6,17 +6,10 @@ import { useAccounts, useContacts, usePayees, useTags } from "../api/queries";
 import type { Me, Tx } from "../api/types";
 import { TransactionForm } from "../components/TransactionForm";
 import { explain } from "../lib/errors";
-import { fmt } from "../lib/money";
+import { headline } from "../lib/tx";
 
 interface Cursor { date: string; id: string }
 const PAGE = 50;
-
-/** Headline amount = sum of debits per currency (the size of the movement). */
-const headline = (t: Tx) => {
-  const m = new Map<string, number>();
-  for (const p of t.postings) if (p.amount_minor > 0) m.set(p.currency, (m.get(p.currency) ?? 0) + p.amount_minor);
-  return [...m].map(([c, v]) => fmt(v, c)).join(" + ");
-};
 
 export function TransactionsPage({ me }: { me: Me }) {
   const qc = useQueryClient();

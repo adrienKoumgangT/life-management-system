@@ -12,6 +12,19 @@ A person's life is managed across many separate tools: a banking app, a spreadsh
 4. **Fragile security for sensitive data.** A system that will hold bank transactions and documents needs strong sign-in, revocable sessions, scoped automation credentials, and an audit trail from the first day, not as an afterthought.
 5. Money is spread over a bank account, a card, cash, and payments to people. Bank apps show a list of transactions but cannot answer simple questions: what did I spend on groceries last month, how much did I send to my brother this year, does my balance match what I think I own. A spreadsheet can answer them but breaks as soon as there are transfers, cards, or splits.
 6. Recording every transaction by hand costs time and invites mistakes, while the bank already has the data. Import must be fast, must not create  duplicates (the same file twice, overlapping periods, entries typed by hand), and must be reversible. It must also keep the ledger rules intact: balanced transactions, integer money, history preserved.
+7. Trends:
+  - **Month:** the booking date's calendar month. Voided transactions are never counted.
+  - **Income / spent / net:** credits to income accounts, debits to expense accounts, and the difference (same as the monthly report).
+  - **Averages and "Saved":** computed over **complete** months only, because the current month is still running and would pull them down.
+  Saved = (income - spent) / income over those months.
+  - **Net worth:** at the end of each month, assets minus liabilities, counting everything booked up to then (also what happened before the window).
+  It includes opening balances, so enter them (see `guides/tracking-a-month.md`) or the line starts at zero.
+  - **Category values** are shown in the account's natural sign (expenses and income as positive numbers) and include sub-accounts.
+  - **Sent / received (person):** sent = money leaving your asset accounts or charged to a liability in transactions that have that person;
+  received = money arriving in an asset account. Do not attach a person to transfers between your own accounts.
+  - **Currencies** are never added together; a selector appears when you have more than one.
+
+
 
 ### 1.3 Vision
 

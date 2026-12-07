@@ -53,7 +53,7 @@ export function ContactsPage({ me }: { me: Me }) {
           <tbody>
             {contacts.data?.map((c) => (
               <tr key={c.id} className={c.archived_at ? "dim" : undefined}>
-                <td><strong>{c.name}</strong> <span className="tag">{c.kind === "person" ? "person" : "organisation"}</span>{c.notes && <div className="muted small">{c.notes}</div>}</td>
+                <td><Link to={`/contacts/${c.id}`}><strong>{c.name}</strong></Link> <span className="tag">{c.kind === "person" ? "person" : "organisation"}</span>{c.notes && <div className="muted small">{c.notes}</div>}</td>
                 <td className="muted small">{[c.email, c.phone].filter(Boolean).join(" · ")}</td>
                 <td className="num">{c.tx_count > 0 ? <Link to={`/transactions?contact=${c.id}`}>{c.tx_count}</Link> : 0}</td>
                 <td className="end nowrap">

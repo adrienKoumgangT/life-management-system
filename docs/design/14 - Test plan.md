@@ -14,3 +14,7 @@
 | Manual | Import your real January statement over the hand-entered month | `guides/importing-a-statement.md` |
 
 
+### 14.1 Trends
+
+`make db-test-trends` checks net worth (including carry-forward and a window that starts later), the category series with roll-up, the breakdown,
+monthly categories and the person series.

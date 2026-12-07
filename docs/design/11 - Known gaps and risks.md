@@ -30,4 +30,9 @@
 | Staged rows are deleted when a batch is discarded | No history of discarded reads | Keep if needed |
 
 
+### 11.1 trends
+
+- The category page lists one category at a time; there is no overview of all categories with sparklines yet.
+- No budget line on the charts (arrives with M4).
+- Net worth is per currency; there is no conversion into one currency until exchange rates exist.
 

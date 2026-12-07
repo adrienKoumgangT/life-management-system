@@ -252,3 +252,69 @@ pub struct ContactReportRow {
 pub async fn report_by_contact(db: &Db, ws: Uuid, from: Option<NaiveDate>, to: Option<NaiveDate>) -> Result<Vec<ContactReportRow>> {
     db.function("api.report_by_contact").arg(ws).arg(from).arg(to).rows().await
 }
+
+// Trends -----------------------------------------------------------------------------------------------------
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct NetWorthRow {
+    /// First day of the month; the values are the balances at the end of that month.
+    pub month: NaiveDate,
+    pub currency: String,
+    pub assets_minor: i64,
+    /// What you owe, shown as a positive number.
+    pub liabilities_minor: i64,
+    pub net_minor: i64,
+}
+
+pub async fn report_net_worth(db: &Db, ws: Uuid, from: NaiveDate, to: NaiveDate) -> Result<Vec<NetWorthRow>> {
+    db.function("api.report_net_worth").arg(ws).arg(from).arg(to).rows().await
+}
+
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct CategoryMonthlyRow {
+    pub month: NaiveDate,
+    pub category: String,
+    pub currency: String,
+    pub total_minor: i64,
+}
+
+pub async fn report_category_monthly(db: &Db, ws: Uuid, from: Option<NaiveDate>, to: Option<NaiveDate>, depth: i32, kind: &str) -> Result<Vec<CategoryMonthlyRow>> {
+    db.function("api.report_category_monthly").arg(ws).arg(from).arg(to).arg(depth).arg(kind).rows().await
+}
+
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct CategoryTrendRow {
+    pub month: NaiveDate,
+    pub currency: String,
+    /// In the account's natural sign: expenses and income read as positive.
+    pub total_minor: i64,
+    pub tx_count: i64,
+}
+
+pub async fn report_category_trend(db: &Db, ws: Uuid, account_id: Uuid, from: Option<NaiveDate>, to: Option<NaiveDate>) -> Result<Vec<CategoryTrendRow>> {
+    db.function("api.report_category_trend").arg(ws).arg(account_id).arg(from).arg(to).rows().await
+}
+
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct CategoryBreakdownRow {
+    pub child_path: String,
+    pub currency: String,
+    pub total_minor: i64,
+    pub tx_count: i64,
+}
+
+pub async fn report_category_breakdown(db: &Db, ws: Uuid, account_id: Uuid, from: Option<NaiveDate>, to: Option<NaiveDate>) -> Result<Vec<CategoryBreakdownRow>> {
+    db.function("api.report_category_breakdown").arg(ws).arg(account_id).arg(from).arg(to).rows().await
+}
+
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct ContactTrendRow {
+    pub month: NaiveDate,
+    pub currency: String,
+    pub sent_minor: i64,
+    pub received_minor: i64,
+    pub tx_count: i64,
+}
+
+pub async fn report_contact_trend(db: &Db, ws: Uuid, contact_id: Uuid, from: Option<NaiveDate>, to: Option<NaiveDate>) -> Result<Vec<ContactTrendRow>> {
+    db.function("api.report_contact_trend").arg(ws).arg(contact_id).arg(from).arg(to).rows().await
+}

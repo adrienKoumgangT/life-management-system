@@ -99,3 +99,24 @@ h3 { font-size: .95rem; margin: .9rem 0 .3rem; }
 tr.attention td { background: color-mix(in srgb, var(--notice) 60%, transparent); }
 details.card > summary { cursor: pointer; }
 .notice { margin: .75rem 0; }
+
+/* Trends and detail pages */
+:root {
+  --income: #15803d; --spent: #c2410c; --net: #0b6e7f;
+  --c1: #0b6e7f; --c2: #c2410c; --c3: #6d28d9; --c4: #15803d; --c5: #a16207; --c6: #be185d; --c-other: #94a3b8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --income: #4ade80; --spent: #fb923c; --net: #5cc0d0;
+    --c1: #5cc0d0; --c2: #fb923c; --c3: #a78bfa; --c4: #4ade80; --c5: #facc15; --c6: #f472b6; --c-other: #64748b;
+  }
+}
+.chart { margin: 0; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis0 { stroke: var(--muted); stroke-width: 1; }
+.chart .tick { fill: var(--muted); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; margin-top: .4rem; font-size: .85rem; color: var(--muted); }
+.legend-item { display: inline-flex; align-items: center; gap: .4rem; }
+.legend-item i { width: .75rem; height: .75rem; border-radius: 2px; display: inline-block; }
+.stats { flex-wrap: wrap; }

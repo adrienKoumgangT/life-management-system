@@ -8,7 +8,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Json,
 };
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{Datelike, Months, NaiveDate, Utc};
 use life_core::{authz, AppError};
 use life_finance::{domain, perm, repo};
 use serde::Deserialize;
@@ -284,4 +284,98 @@ pub async fn by_contact(State(st): State<AppState>, Authed(p): Authed, Query(q):
     let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
     let (from, to) = range(&q);
     Ok(Json(repo::report_by_contact(&st.db, ws, from, to).await?))
+}
+
+// Trends --------------------------------------------------------------------------------------------------------
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct WindowQ {
+    /// Default: eleven months before `to`, from the first day of that month (twelve months in all).
+    from: Option<NaiveDate>,
+    /// Default: today.
+    to: Option<NaiveDate>,
+}
+
+fn default_window(q: &WindowQ) -> (NaiveDate, NaiveDate) {
+    let to = q.to.unwrap_or_else(|| Utc::now().date_naive());
+    let from = q.from.unwrap_or_else(|| to.with_day(1).and_then(|d| d.checked_sub_months(Months::new(11))).unwrap_or(to));
+    (from, to)
+}
+
+/// Balances at the end of every month in the window, so the line also reflects everything before the window.
+#[utoipa::path(get, path = "/api/v1/finance/reports/net-worth", tag = "reports", summary = "Net worth at the end of each month",
+    params(WindowQ),
+    responses((status = 200, description = "OK", body = Vec<life_finance::repo::NetWorthRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)),
+    security(("session" = []), ("bearer" = [])))]
+pub async fn net_worth(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<WindowQ>) -> ApiResult<Json<Vec<repo::NetWorthRow>>> {
+    let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
+    let (from, to) = default_window(&q);
+    Ok(Json(repo::report_net_worth(&st.db, ws, from, to).await?))
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CategoryMonthlyQ {
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+    /// Path segments kept (2 = Expenses:Food). Default 2.
+    depth: Option<i32>,
+    /// expense (default) or income.
+    kind: Option<String>,
+}
+
+#[utoipa::path(get, path = "/api/v1/finance/reports/category-monthly", tag = "reports", summary = "Spending or income per month and category",
+    params(CategoryMonthlyQ),
+    responses((status = 200, description = "OK", body = Vec<life_finance::repo::CategoryMonthlyRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)),
+    security(("session" = []), ("bearer" = [])))]
+pub async fn category_monthly(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<CategoryMonthlyQ>) -> ApiResult<Json<Vec<repo::CategoryMonthlyRow>>> {
+    let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
+    let kind = q.kind.as_deref().unwrap_or("expense");
+    if kind != "expense" && kind != "income" {
+        return Err(AppError::BadRequest("kind must be expense or income".into()).into());
+    }
+    Ok(Json(repo::report_category_monthly(&st.db, ws, q.from, q.to, q.depth.unwrap_or(2), kind).await?))
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CategoryQ {
+    account_id: Uuid,
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+}
+
+#[utoipa::path(get, path = "/api/v1/finance/reports/category-trend", tag = "reports", summary = "One account (with sub-accounts) per month",
+    params(CategoryQ),
+    responses((status = 200, description = "OK", body = Vec<life_finance::repo::CategoryTrendRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)),
+    security(("session" = []), ("bearer" = [])))]
+pub async fn category_trend(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<CategoryQ>) -> ApiResult<Json<Vec<repo::CategoryTrendRow>>> {
+    let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
+    Ok(Json(repo::report_category_trend(&st.db, ws, q.account_id, q.from, q.to).await?))
+}
+
+#[utoipa::path(get, path = "/api/v1/finance/reports/category-breakdown", tag = "reports", summary = "One account split by its direct sub-accounts",
+    params(CategoryQ),
+    responses((status = 200, description = "OK", body = Vec<life_finance::repo::CategoryBreakdownRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)),
+    security(("session" = []), ("bearer" = [])))]
+pub async fn category_breakdown(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<CategoryQ>) -> ApiResult<Json<Vec<repo::CategoryBreakdownRow>>> {
+    let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
+    Ok(Json(repo::report_category_breakdown(&st.db, ws, q.account_id, q.from, q.to).await?))
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ContactQ {
+    contact_id: Uuid,
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+}
+
+#[utoipa::path(get, path = "/api/v1/finance/reports/contact-trend", tag = "reports", summary = "Money sent to and received from one person, per month",
+    params(ContactQ),
+    responses((status = 200, description = "OK", body = Vec<life_finance::repo::ContactTrendRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)),
+    security(("session" = []), ("bearer" = [])))]
+pub async fn contact_trend(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<ContactQ>) -> ApiResult<Json<Vec<repo::ContactTrendRow>>> {
+    let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
+    Ok(Json(repo::report_contact_trend(&st.db, ws, q.contact_id, q.from, q.to).await?))
 }

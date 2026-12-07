@@ -38,6 +38,12 @@ Status legend: **done** (built and running), **built** (code written, needs the 
 - Backup and restore scripts, CI workflow (backend, frontend, database tests, Compose validation).
 - Details: `docs/observability.md`.
 
+### M2c: Trends and detail pages (built, needs first run)
+- Trends page: income vs spending vs net, net worth at each month end, spending by category stacked, 6/12/24 months, averages over complete months.
+- Person page: sent and received per month, all-time totals, latest transactions.
+- Category page: monthly trend with average, share of spending, breakdown by sub-category, latest transactions.
+- Charts are plain SVG; series come from SQL routines (`0015`).
+
 ### M3: Import (built, needs first run)
 - CSV (column auto-detection, separate debit/credit or signed amount, Italian and English numbers), OFX/QFX and QIF.
 - Review inbox: decisions per line, bulk edit, categories proposed by rules and by earlier use of the same merchant.

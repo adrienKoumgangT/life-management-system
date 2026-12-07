@@ -66,7 +66,7 @@ export function AccountsPage({ me }: { me: Me }) {
 
       <section className="card">
         <table>
-          <thead><tr><th>Account</th><th>Type</th><th className="num">Balance</th></tr></thead>
+          <thead><tr><th>Account</th><th>Type</th><th className="num">Balance</th><th /></tr></thead>
           <tbody>
             {withDepth(list).map(({ account: a, depth }) => (
               <tr key={a.id} className={a.closed_on ? "dim" : undefined}>
@@ -81,6 +81,7 @@ export function AccountsPage({ me }: { me: Me }) {
                     <div key={b.currency}>{fmt(natural(a.kind, b.total_minor), b.currency)}</div>
                   ))}
                 </td>
+                <td className="end small">{(a.kind === "expense" || a.kind === "income") && <Link to={`/categories/${a.id}`}>Trend</Link>}</td>
               </tr>
             ))}
           </tbody>

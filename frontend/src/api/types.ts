@@ -54,3 +54,10 @@ export interface RuleConditions {
 }
 export interface RuleActions { category_account_id?: string | null; payee_id?: string | null; contact_id?: string | null; tags: string[]; description?: string | null }
 export interface ImportRule { id: string; name: string; priority: number; active: boolean; conditions: RuleConditions; actions: RuleActions }
+
+// Trends ------------------------------------------------------------------------------------------------------
+export interface NetWorthRow { month: string; currency: string; assets_minor: number; liabilities_minor: number; net_minor: number }
+export interface CategoryMonthlyRow { month: string; category: string; currency: string; total_minor: number }
+export interface CategoryTrendRow { month: string; currency: string; total_minor: number; tx_count: number }
+export interface CategoryBreakdownRow { child_path: string; currency: string; total_minor: number; tx_count: number }
+export interface ContactTrendRow { month: string; currency: string; sent_minor: number; received_minor: number; tx_count: number }

@@ -1,4 +1,5 @@
 import type { Me } from "../api/types";
+import { IncomeSpentCard } from "../components/IncomeSpentCard";
 
 export function Overview({ me }: { me: Me }) {
   const ws = me.workspaces.find((w) => w.id === me.current_workspace_id);
@@ -13,6 +14,7 @@ export function Overview({ me }: { me: Me }) {
       <p className="muted">
         {ws ? <>You are <strong>{ws.role}</strong> here, base currency {ws.base_currency}.</> : "You are not a member of any workspace."}
       </p>
+      {me.permissions.includes("finance:report:read") && <IncomeSpentCard me={me} />}
       <section className="card">
         <h2>What you can do</h2>
         {[...groups].map(([module, perms]) => (
