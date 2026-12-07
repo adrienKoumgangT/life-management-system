@@ -1,0 +1,21 @@
+services:
+  arcane:
+    image: ghcr.io/getarcaneapp/manager:latest
+    container_name: arcane
+    ports:
+      - "3552:3552"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - arcane-data:/app/data
+      - ${HOME}/docker:${HOME}/docker
+    environment:
+      - ARCANE_APP_URL=http://localhost:3552
+      - PUID=1000
+      - PGID=1000
+      - ARCANE_ENCRYPTION_KEY=<your-encryption-key>
+      - ARCANE_PROJECTS_DIRECTORY=${HOME}/docker
+    cgroup: host
+    restart: unless-stopped
+
+volumes:
+  arcane-data:
