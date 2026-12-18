@@ -1,11 +1,25 @@
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import DatePicker from "@cloudscape-design/components/date-picker";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { DataTable } from "../components/DataTable";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { get, post, qs } from "../api/client";
 import { useAccounts, useContacts, usePayees, useTags } from "../api/queries";
 import type { Me, Tx } from "../api/types";
+import { ErrorAlert, Pick, PromptModal } from "../components/common";
+import { TagList } from "../components/TxCells";
 import { TransactionForm } from "../components/TransactionForm";
-import { explain } from "../lib/errors";
+import { useDebounced } from "../lib/hooks";
 import { headline } from "../lib/tx";
 
 interface Cursor { date: string; id: string }
@@ -20,98 +34,99 @@ export function TransactionsPage({ me }: { me: Me }) {
     tag: sp.get("tag") ?? "", include_void: false,
   });
   const [editing, setEditing] = useState<Tx | "new" | null>(null);
+  const [voiding, setVoiding] = useState<Tx | null>(null);
   const accounts = useAccounts();
   const payees = usePayees();
   const contacts = useContacts(true);
   const tags = useTags();
 
+  const q = useDebounced(f.q.trim());
+  const filter = { ...f, q };
+  const badRange = !!f.from && !!f.to && f.from > f.to;
+
   const list = useInfiniteQuery({
-    queryKey: ["tx", f],
+    queryKey: ["tx", filter],
     initialPageParam: null as Cursor | null,
-    queryFn: ({ pageParam }) => get<Tx[]>(`/finance/transactions${qs({ ...f, limit: PAGE, before_date: pageParam?.date, before_id: pageParam?.id })}`),
+    enabled: !badRange,
+    queryFn: ({ pageParam }) => get<Tx[]>(`/finance/transactions${qs({ ...filter, limit: PAGE, before_date: pageParam?.date, before_id: pageParam?.id })}`),
     getNextPageParam: (last) => (last.length === PAGE ? { date: last[last.length - 1].booking_date, id: last[last.length - 1].id } : undefined),
   });
-  const rows = list.data?.pages.flat() ?? [];
+  const rows = badRange ? [] : list.data?.pages.flat() ?? [];
 
   const refresh = () => {
     for (const k of ["tx", "balances", "register", "reports", "tags", "contacts"]) qc.invalidateQueries({ queryKey: [k] });
   };
   const voidTx = useMutation({
     mutationFn: (v: { id: string; reason: string }) => post(`/finance/transactions/${v.id}/void`, { reason: v.reason }),
-    onSuccess: refresh,
+    onSuccess: () => { setVoiding(null); refresh(); },
+    onError: () => setVoiding(null),
   });
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
+  const hasAccounts = (accounts.data?.length ?? 0) > 0;
+  const clear = () => setF({ from: "", to: "", q: "", account_id: "", contact_id: "", tag: "", include_void: false });
 
   return (
-    <>
-      <div className="row between">
-        <h1>Transactions</h1>
-        {canWrite && accounts.data && accounts.data.length > 0 && <button onClick={() => setEditing("new")}>New transaction</button>}
-      </div>
-      {accounts.data?.length === 0 && <p className="muted">Create your accounts first (Accounts page), then come back to record transactions.</p>}
+    <SpaceBetween size="l">
+      <Header variant="h1" actions={canWrite && hasAccounts && <Button variant="primary" onClick={() => setEditing("new")}>New transaction</Button>}>Transactions</Header>
+      {accounts.isSuccess && !hasAccounts && <Box color="text-body-secondary">Create your accounts first (Accounts page), then come back to record transactions.</Box>}
 
-      <div className="card row">
-        <label>From<input type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} /></label>
-        <label>To<input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} /></label>
-        <label>Account
-          <select value={f.account_id} onChange={(e) => set({ account_id: e.target.value })}>
-            <option value="">All</option>
-            {accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.full_path}</option>)}
-          </select>
-        </label>
-        <label>Person
-          <select value={f.contact_id} onChange={(e) => set({ contact_id: e.target.value })}>
-            <option value="">All</option>
-            {contacts.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
-        <label>Tag
-          <select value={f.tag} onChange={(e) => set({ tag: e.target.value })}>
-            <option value="">All</option>
-            {tags.data?.map((t) => <option key={t.name} value={t.name}>{t.name} ({t.tx_count})</option>)}
-          </select>
-        </label>
-        <label className="grow">Search<input value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="description, payee, person, notes" /></label>
-        <label className="check"><input type="checkbox" checked={f.include_void} onChange={(e) => set({ include_void: e.target.checked })} />Show voided</label>
-      </div>
+      <Container header={<Header variant="h2" actions={<Button onClick={clear}>Clear filters</Button>}>Filters</Header>}>
+        <SpaceBetween size="m">
+          <ColumnLayout columns={3}>
+            <FormField label="From"><DatePicker value={f.from} onChange={(e) => set({ from: e.detail.value })} placeholder="YYYY/MM/DD" /></FormField>
+            <FormField label="To" errorText={badRange ? "The end date is before the start date." : undefined}>
+              <DatePicker value={f.to} onChange={(e) => set({ to: e.detail.value })} placeholder="YYYY/MM/DD" />
+            </FormField>
+            <FormField label="Account">
+              <Pick value={f.account_id} onChange={(v) => set({ account_id: v })} empty="All" options={(accounts.data ?? []).map((a) => ({ value: a.id, label: a.full_path }))} />
+            </FormField>
+            <FormField label="Person">
+              <Pick value={f.contact_id} onChange={(v) => set({ contact_id: v })} empty="All" options={(contacts.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
+            </FormField>
+            <FormField label="Tag">
+              <Pick value={f.tag} onChange={(v) => set({ tag: v })} empty="All" options={(tags.data ?? []).map((t) => ({ value: t.name, label: `${t.name} (${t.tx_count})` }))} />
+            </FormField>
+            <FormField label="Search">
+              <Input type="search" value={f.q} onChange={(e) => set({ q: e.detail.value })} placeholder="description, payee, person, notes" />
+            </FormField>
+          </ColumnLayout>
+          <Checkbox checked={f.include_void} onChange={(e) => set({ include_void: e.detail.checked })}>Show voided</Checkbox>
+        </SpaceBetween>
+      </Container>
 
-      {voidTx.error && <p className="error">{explain(voidTx.error)}</p>}
-      <section className="card">
-        <table>
-          <thead><tr><th>Date</th><th>Description</th><th>Accounts</th><th className="num">Amount</th><th /></tr></thead>
-          <tbody>
-            {rows.map((t) => (
-              <tr key={t.id} className={t.status === "void" ? "dim" : undefined}>
-                <td className="nowrap">{t.booking_date}</td>
-                <td>
-                  <strong>{t.description}</strong>
-                  {t.status === "void" && <span className="tag">voided</span>}
-                  {t.status === "pending" && <span className="tag">pending</span>}
-                  <div className="muted small">
-                    {[t.payee_name, t.contact_name && `person: ${t.contact_name}`].filter(Boolean).join(" · ")}
-                    {t.tags.map((x) => <span key={x} className="tag">{x}</span>)}
-                  </div>
-                </td>
-                <td className="small">{t.postings.map((p, i) => <div key={i} className="muted">{p.account_path}</div>)}</td>
-                <td className="num nowrap">{headline(t)}</td>
-                <td className="end nowrap">
-                  {canWrite && t.status !== "void" && (
-                    <>
-                      <button className="ghost" onClick={() => setEditing(t)}>Edit</button>
-                      <button className="ghost danger" onClick={() => {
-                        const reason = window.prompt("Why are you voiding this transaction?");
-                        if (reason?.trim()) voidTx.mutate({ id: t.id, reason: reason.trim() });
-                      }}>Void</button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!list.isPending && rows.length === 0 && <p className="muted">No transactions match.</p>}
-        {list.hasNextPage && <button className="ghost" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>Load more</button>}
-      </section>
+      <ErrorAlert error={voidTx.error ?? list.error} />
+      <DataTable
+        id="transactions"
+        title="Ledger"
+        paginate={false}
+        loading={list.isPending && !badRange}
+        items={rows}
+        countSuffix={list.hasNextPage ? "+" : ""}
+        trackBy="id"
+        emptyText="No transactions match."
+        footer={list.hasNextPage && <Box textAlign="center"><Button onClick={() => list.fetchNextPage()} loading={list.isFetchingNextPage}>Load more</Button></Box>}
+        columnDefinitions={[
+          { id: "date", header: "Date", cell: (t) => t.booking_date, width: 120 },
+          { id: "desc", header: "Description", cell: (t) => (
+            <SpaceBetween size="xxs">
+              <span>
+                <strong style={t.status === "void" ? { textDecoration: "line-through" } : undefined}>{t.description}</strong>
+                {t.status === "void" && <> <Badge color="red">voided</Badge></>}
+                {t.status === "pending" && <> <Badge color="blue">pending</Badge></>}
+              </span>
+              <TagList t={t} />
+            </SpaceBetween>
+          ) },
+          { id: "acc", header: "Accounts", cell: (t) => t.postings.map((p, i) => <Box key={i} color="text-body-secondary" fontSize="body-s">{p.account_path}</Box>) },
+          { id: "amount", header: "Amount", cell: (t) => <span className="num">{headline(t)}</span>, width: 150 },
+          { id: "act", header: "", width: 140, cell: (t) => canWrite && t.status !== "void" && (
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button variant="inline-link" onClick={() => setEditing(t)}>Edit</Button>
+              <Button variant="inline-link" onClick={() => setVoiding(t)}>Void</Button>
+            </SpaceBetween>
+          ) },
+        ]}
+      />
 
       {editing && accounts.data && (
         <TransactionForm
@@ -124,6 +139,9 @@ export function TransactionsPage({ me }: { me: Me }) {
           onSaved={() => { setEditing(null); refresh(); }}
         />
       )}
-    </>
+      {voiding && (
+        <PromptModal title="Void transaction" label={`Why are you voiding “${voiding.description}”?`} confirmLabel="Void" onDismiss={() => setVoiding(null)} onConfirm={(reason) => voidTx.mutate({ id: voiding.id, reason })} />
+      )}
+    </SpaceBetween>
   );
 }

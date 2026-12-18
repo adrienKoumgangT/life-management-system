@@ -42,7 +42,14 @@ Status legend: **done** (built and running), **built** (code written, needs the 
 - Trends page: income vs spending vs net, net worth at each month end, spending by category stacked, 6/12/24 months, averages over complete months.
 - Person page: sent and received per month, all-time totals, latest transactions.
 - Category page: monthly trend with average, share of spending, breakdown by sub-category, latest transactions.
-- Charts are plain SVG; series come from SQL routines (`0015`).
+- Charts use Cloudscape's SVG chart; series come from SQL routines (`0015`).
+
+### M2d: Review pass (done)
+- Frontend rebuilt on the Cloudscape Design System (ADR 0010, `docs/frontend.md`): app shell, forms, dialogs, charts, dark mode.
+- One shared table (`DataTable`) with sorting, search, paging, resizable and hideable columns and remembered preferences.
+- Frontend bugs fixed: concurrent step-up requests, sign-out, rule priority 0, stale accounts in the transaction form, non-JSON API errors, import-review selection across pages.
+- Backend and SQL fixes (migration `0016`, `docs/database.md`): owner protection and step-up for member changes, omitted status/tags kept on edit, account update no longer reopens, date and OFX parsing, atomic lockout, registration race, member removal cleans grants and tokens.
+- Open items from the review are in `docs/design/11 - Known gaps and risks.md`.
 
 ### M3: Import (built, needs first run)
 - CSV (column auto-detection, separate debit/credit or signed amount, Italian and English numbers), OFX/QFX and QIF.

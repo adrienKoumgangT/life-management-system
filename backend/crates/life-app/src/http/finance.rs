@@ -63,14 +63,33 @@ pub async fn create_account(State(st): State<AppState>, ci: ClientInfo, Authed(p
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct UpdateAccountBody {
     name: String,
-    institution: Option<String>,
-    closed_on: Option<NaiveDate>,
+    /// Omit to keep the current value; send `null` to clear it.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    institution: Option<Option<String>>,
+    /// Omit to keep the current value; send `null` to reopen the account.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>, format = Date)]
+    closed_on: Option<Option<NaiveDate>>,
+}
+
+/// Tells "field missing" (`None`) apart from "field is null" (`Some(None)`).
+fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
 }
 
 #[utoipa::path(patch, path = "/api/v1/finance/accounts/{id}", tag = "finance", summary = "Rename, set institution, close or reopen", params(("id" = Uuid, Path, description = "Account id")), request_body = UpdateAccountBody, responses((status = 204, description = "Done"), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn update_account(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Path(id): Path<Uuid>, Json(b): Json<UpdateAccountBody>) -> ApiResult<StatusCode> {
     let ws = authz::require(&st.db, &p, perm::ACCOUNT_WRITE).await?;
-    repo::account_update(&st.db, ws, id, &b.name, b.institution.as_deref(), b.closed_on, audit_ctx(&p, &ci)).await?;
+    // The routine replaces both fields, so anything the caller left out is read back first (a rename must not reopen a closed account).
+    let (institution, closed_on) = match (b.institution, b.closed_on) {
+        (Some(i), Some(c)) => (i, c),
+        (i, c) => {
+            let cur = repo::account_list(&st.db, ws).await?.into_iter().find(|a| a.id == id).ok_or_else(|| AppError::NotFound)?;
+            (i.unwrap_or(cur.institution), c.unwrap_or(cur.closed_on))
+        }
+    };
+    repo::account_update(&st.db, ws, id, &b.name, institution.as_deref(), closed_on, audit_ctx(&p, &ci)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -159,6 +178,9 @@ pub struct TxQuery {
 #[utoipa::path(get, path = "/api/v1/finance/transactions", tag = "finance", summary = "List transactions (filters, keyset paging)", params(TxQuery), responses((status = 200, description = "OK", body = Vec<life_finance::repo::TransactionRow>), (status = "default", description = "Problem details", body = crate::http::openapi::ProblemDetails)), security(("session" = []), ("bearer" = [])))]
 pub async fn list_transactions(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<TxQuery>) -> ApiResult<Json<Vec<repo::TransactionRow>>> {
     let ws = authz::require(&st.db, &p, perm::TRANSACTION_READ).await?;
+    if q.before_date.is_some() != q.before_id.is_some() {
+        return Err(AppError::BadRequest("before_date and before_id go together".into()).into());
+    }
     let f = repo::TransactionFilter {
         from: q.from,
         to: q.to,
@@ -208,7 +230,7 @@ impl TxBody {
                 status: self.status,
                 notes: self.notes,
                 postings: self.postings,
-                tags: self.tags.unwrap_or_default(),
+                tags: self.tags,
             },
             version,
         ))
@@ -296,10 +318,17 @@ pub struct WindowQ {
     to: Option<NaiveDate>,
 }
 
-fn default_window(q: &WindowQ) -> (NaiveDate, NaiveDate) {
+/// The report builds one row per month in the window, so the window must be sane (at most 30 years).
+fn default_window(q: &WindowQ) -> Result<(NaiveDate, NaiveDate), AppError> {
     let to = q.to.unwrap_or_else(|| Utc::now().date_naive());
     let from = q.from.unwrap_or_else(|| to.with_day(1).and_then(|d| d.checked_sub_months(Months::new(11))).unwrap_or(to));
-    (from, to)
+    if from > to {
+        return Err(AppError::BadRequest("from must not be after to".into()));
+    }
+    if (to - from).num_days() > 30 * 366 {
+        return Err(AppError::BadRequest("the window can span at most 30 years".into()));
+    }
+    Ok((from, to))
 }
 
 /// Balances at the end of every month in the window, so the line also reflects everything before the window.
@@ -309,7 +338,7 @@ fn default_window(q: &WindowQ) -> (NaiveDate, NaiveDate) {
     security(("session" = []), ("bearer" = [])))]
 pub async fn net_worth(State(st): State<AppState>, Authed(p): Authed, Query(q): Query<WindowQ>) -> ApiResult<Json<Vec<repo::NetWorthRow>>> {
     let ws = authz::require(&st.db, &p, perm::REPORT_READ).await?;
-    let (from, to) = default_window(&q);
+    let (from, to) = default_window(&q)?;
     Ok(Json(repo::report_net_worth(&st.db, ws, from, to).await?))
 }
 

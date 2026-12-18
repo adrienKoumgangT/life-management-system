@@ -87,10 +87,14 @@ pub async fn login(State(st): State<AppState>, ci: ClientInfo, jar: CookieJar, J
         crate::telemetry::auth_event("login", "locked");
         return Err(AppError::Locked.into());
     }
+    // Count the attempt before the slow hash check, so parallel guesses cannot all slip in ahead of the first recorded failure.
+    if repo::auth::login_attempt(&st.db, user.id).await?.is_some() {
+        crate::telemetry::auth_event("login", "locked");
+        return Err(AppError::Locked.into());
+    }
     let ok = verify_blocking(user.password_hash.clone().unwrap_or_default(), req.password).await?;
     if !ok {
         crate::telemetry::auth_event("login", "bad_password");
-        repo::auth::login_failed(&st.db, user.id).await?;
         let actor_meta = json!({ "user_id": user.id });
         audit(&st, &ci, None, None, "auth.login_failed", Some(("user", user.id)), actor_meta).await;
         return Err(AppError::InvalidCredentials.into());
@@ -118,7 +122,14 @@ async fn verify_second_factor(st: &AppState, user_id: Uuid, code: &str) -> Resul
         let secret = st.cipher.decrypt(&row.secret)?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         match totp::verify(&secret, code, now) {
-            Some(step) => repo::auth::totp_use_step(&st.db, user_id, step).await,
+            Some(step) => {
+                if repo::auth::totp_use_step(&st.db, user_id, step).await? {
+                    Ok(true)
+                } else {
+                    // A correct code that was already used (e.g. at sign-in) is not a guess, so it must not count towards the lockout.
+                    Err(AppError::BadRequest("that code was already used; wait for the next one".into()))
+                }
+            }
             None => Ok(false),
         }
     } else {

@@ -111,7 +111,14 @@ pub fn session_cookie(cfg: &Config, raw: String) -> Cookie<'static> {
 }
 
 pub fn clear_cookie(cfg: &Config) -> Cookie<'static> {
-    Cookie::build((cfg.cookie_name(), "")).path("/").build()
+    // Browsers ignore a `__Host-` cookie that is not Secure, so the clearing cookie needs the same attributes as the original.
+    Cookie::build((cfg.cookie_name(), ""))
+        .path("/")
+        .http_only(true)
+        .secure(cfg.cookie_secure)
+        .same_site(SameSite::Lax)
+        .max_age(time::Duration::ZERO)
+        .build()
 }
 
 /// Best-effort audit write: a failure is logged, not surfaced to the caller.

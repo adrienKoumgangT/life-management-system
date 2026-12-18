@@ -1,5 +1,5 @@
 //! Amount and date parsing. Money is exact: text -> integer minor units, never through floats.
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use life_core::AppError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,7 +123,8 @@ pub fn parse_date(input: &str, format: Option<&str>) -> Option<NaiveDate> {
     let s = input.trim();
     match format {
         Some(f) => NaiveDate::parse_from_str(s, f).ok(),
-        None => DATE_FORMATS.iter().find_map(|f| NaiveDate::parse_from_str(s, f).ok()),
+        // `%Y` also accepts a two-digit year ("25" is year 0025), so implausible years fall through to the `%y` formats.
+        None => DATE_FORMATS.iter().find_map(|f| NaiveDate::parse_from_str(s, f).ok().filter(|d| d.year() >= 1900)),
     }
 }
 
@@ -191,5 +192,12 @@ mod tests {
         assert_eq!(parse_date("20250102", None), Some(d));
         assert_eq!(parse_date("01/02/2025", Some("%m/%d/%Y")), Some(d));
         assert_eq!(parse_date("not a date", None), None);
+    }
+
+    #[test]
+    fn two_digit_years_are_not_read_as_year_zero() {
+        let d = NaiveDate::from_ymd_opt(2025, 1, 2).unwrap();
+        assert_eq!(parse_date("02/01/25", None), Some(d));
+        assert_eq!(parse_date("02.01.25", None), Some(d));
     }
 }

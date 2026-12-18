@@ -84,6 +84,11 @@ pub async fn login_failed(db: &Db, user_id: Uuid) -> Result<()> {
         .await
 }
 
+/// Counts a password attempt and checks the lockout atomically; returns the lock expiry when the account is locked.
+pub async fn login_attempt(db: &Db, user_id: Uuid) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+    db.function("api.login_attempt").arg(user_id).scalar().await
+}
+
 pub async fn login_succeeded(db: &Db, user_id: Uuid) -> Result<()> {
     db.procedure("api.login_succeeded")
         .arg(user_id)

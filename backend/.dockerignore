@@ -1,0 +1,4 @@
+# Rebuilt inside the image; sending build output makes every build upload gigabytes.
+target
+.idea
+.DS_Store

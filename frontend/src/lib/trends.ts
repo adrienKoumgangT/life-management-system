@@ -1,3 +1,4 @@
+import * as tokens from "@cloudscape-design/design-tokens";
 import type { MonthlyRow } from "../api/types";
 
 export interface Series {
@@ -10,8 +11,16 @@ export interface Series {
   dashed?: boolean;
 }
 
-export const COLORS = { income: "var(--income)", spent: "var(--spent)", net: "var(--net)", other: "var(--c-other)" };
-export const PALETTE = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
+export const COLORS = {
+  income: tokens.colorChartsPaletteCategorical5,
+  spent: tokens.colorChartsPaletteCategorical2,
+  net: tokens.colorChartsPaletteCategorical1,
+  other: tokens.colorChartsStatusNeutral,
+};
+export const PALETTE = [
+  tokens.colorChartsPaletteCategorical1, tokens.colorChartsPaletteCategorical2, tokens.colorChartsPaletteCategorical3,
+  tokens.colorChartsPaletteCategorical4, tokens.colorChartsPaletteCategorical5, tokens.colorChartsPaletteCategorical6,
+];
 
 export const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 export const mean = (a: number[]) => (a.length ? Math.round(sum(a) / a.length) : 0);

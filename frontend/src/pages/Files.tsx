@@ -1,27 +1,25 @@
+import Button from "@cloudscape-design/components/button";
+import FileUpload from "@cloudscape-design/components/file-upload";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { DataTable } from "../components/DataTable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
-import { get, post } from "../api/client";
+import { useState } from "react";
+import { get } from "../api/client";
 import type { FileRow } from "../api/types";
+import { ErrorAlert } from "../components/common";
+import { uploadFile } from "../lib/upload";
 
-interface UploadUrl { file_id: string; upload_url: string; headers: Record<string, string> }
-
-const fmt = (n: number | null) => (n == null ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const size = (n: number | null) => (n == null ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 export function FilesPage() {
   const qc = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<File[]>([]);
   const files = useQuery({ queryKey: ["files"], queryFn: () => get<FileRow[]>("/files") });
 
-  // Browser -> RustFS directly via presigned URL; the API only issues the URL and verifies the result.
   const upload = useMutation({
-    mutationFn: async (file: File) => {
-      const mime = file.type || "application/octet-stream";
-      const u = await post<UploadUrl>("/files/upload-url", { name: file.name, mime_type: mime });
-      const res = await fetch(u.upload_url, { method: "PUT", headers: u.headers, body: file });
-      if (!res.ok) throw new Error(`Upload to storage failed (${res.status})`);
-      await post(`/files/${u.file_id}/complete`);
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["files"] }),
+    mutationFn: (file: File) => uploadFile(file),
+    onSuccess: () => { setPicked([]); qc.invalidateQueries({ queryKey: ["files"] }); },
   });
 
   const download = useMutation({
@@ -32,33 +30,40 @@ export function FilesPage() {
   });
 
   return (
-    <>
-      <h1>Files</h1>
-      <section className="card">
-        <div className="row">
-          <input ref={input} type="file" onChange={(e) => e.target.files?.[0] && upload.mutate(e.target.files[0])} />
-          {upload.isPending && <span className="muted">Uploading…</span>}
+    <SpaceBetween size="l">
+      <Header variant="h1">Files</Header>
+      <SpaceBetween size="s">
+        <FileUpload
+          value={picked}
+          onChange={(e) => setPicked(e.detail.value)}
+          i18nStrings={{ uploadButtonText: (multiple) => (multiple ? "Choose files" : "Choose file"), dropzoneText: () => "Drop file to upload", removeFileAriaLabel: (i) => `Remove file ${i + 1}`, limitShowFewer: "Show fewer", limitShowMore: "Show more", errorIconAriaLabel: "Error" }}
+          constraintText="Uploaded straight to storage."
+          showFileLastModified
+        />
+        <div>
+          <Button variant="primary" disabled={picked.length === 0} loading={upload.isPending} onClick={() => picked[0] && upload.mutate(picked[0])}>Upload</Button>
         </div>
-        {upload.error && <p className="error">{upload.error.message}</p>}
-        {download.error && <p className="error">{download.error.message}</p>}
-      </section>
-      <section className="card">
-        <table>
-          <thead><tr><th>Name</th><th>Type</th><th className="num">Size</th><th>Added</th><th /></tr></thead>
-          <tbody>
-            {files.data?.map((f) => (
-              <tr key={f.id}>
-                <td>{f.original_name}</td>
-                <td className="muted">{f.mime_type}</td>
-                <td className="num">{fmt(f.size_bytes)}</td>
-                <td className="muted">{new Date(f.created_at).toLocaleString()}</td>
-                <td className="end"><button className="ghost" onClick={() => download.mutate(f.id)}>Download</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {files.data?.length === 0 && <p className="muted">No files yet. Choose a file above to upload it to storage.</p>}
-      </section>
-    </>
+        <ErrorAlert error={upload.error} />
+        <ErrorAlert error={download.error} />
+      </SpaceBetween>
+      <DataTable
+        id="files"
+        title="Stored files"
+        loading={files.isPending}
+        items={files.data ?? []}
+        trackBy="id"
+        searchText={(f) => `${f.original_name ?? ""} ${f.mime_type}`}
+        searchPlaceholder="Find a file"
+        defaultSort={{ columnId: "added", descending: true }}
+        emptyText="No files yet. Choose a file above to upload it to storage."
+        columnDefinitions={[
+          { id: "name", header: "Name", sortingField: "original_name", cell: (f) => f.original_name ?? "(unnamed)" },
+          { id: "type", header: "Type", sortingField: "mime_type", cell: (f) => f.mime_type },
+          { id: "size", header: "Size", sortingField: "size_bytes", cell: (f) => size(f.size_bytes) },
+          { id: "added", header: "Added", sortingField: "created_at", cell: (f) => new Date(f.created_at).toLocaleString() },
+          { id: "act", header: "", cell: (f) => <Button variant="inline-link" disabled={f.status !== "ready"} onClick={() => download.mutate(f.id)}>Download</Button> },
+        ]}
+      />
+    </SpaceBetween>
   );
 }

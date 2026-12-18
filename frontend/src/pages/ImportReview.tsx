@@ -1,12 +1,26 @@
+import Alert from "@cloudscape-design/components/alert";
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import ExpandableSection from "@cloudscape-design/components/expandable-section";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { DataTable } from "../components/DataTable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { del, get, patch as httpPatch, post } from "../api/client";
 import { useAccounts, useContacts, usePayees } from "../api/queries";
 import type { ImportBatch, Me, StagedRow } from "../api/types";
+import { ConfirmModal, ErrorAlert, Pick, PromptModal, RLink } from "../components/common";
 import { RuleForm } from "../components/RuleForm";
 import { postable } from "../lib/accounts";
-import { explain } from "../lib/errors";
 import { fmt } from "../lib/money";
 
 type Tab = "all" | "attention" | "matches" | "duplicates" | "skipped";
@@ -14,6 +28,7 @@ const OUT_KINDS = ["expense", "liability", "asset", "equity"];
 const IN_KINDS = ["income", "asset", "liability", "equity"];
 const title = (s: string) => s.toLowerCase().split(" ").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 const needsAttention = (r: StagedRow) => r.decision === null || (r.decision === "create" && !r.proposal.category_account_id);
+const STATUS_COLOR = { review: "blue", committed: "green", rolled_back: "red", discarded: "grey" } as const;
 
 export function ImportReviewPage({ me }: { me: Me }) {
   const { id = "" } = useParams();
@@ -26,10 +41,11 @@ export function ImportReviewPage({ me }: { me: Me }) {
   const contacts = useContacts();
   const [tab, setTab] = useState<Tab>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<string | null>(null);
+  const [detail, setDetail] = useState<StagedRow | null>(null);
   const [ruleFor, setRuleFor] = useState<StagedRow | null>(null);
   const [bulkCategory, setBulkCategory] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"commit" | "discard" | "rollback" | null>(null);
 
   const b = batch.data;
   const editable = b?.status === "review" && me.permissions.includes("finance:import:run") && me.permissions.includes("finance:transaction:write");
@@ -52,21 +68,23 @@ export function ImportReviewPage({ me }: { me: Me }) {
   });
   const commit = useMutation({
     mutationFn: () => post<{ created: number; linked: number; skipped: number }>(`/finance/imports/${id}/commit`),
-    onSuccess: (r) => { setNotice(`Committed: ${r.created} created, ${r.linked} linked to your entries, ${r.skipped} skipped.`); refresh(); refreshLedger(); },
+    onSuccess: (r) => { setDialog(null); setSelected(new Set()); setNotice(`Committed: ${r.created} created, ${r.linked} linked to your entries, ${r.skipped} skipped.`); refresh(); refreshLedger(); },
+    onError: () => setDialog(null),
   });
-  const discard = useMutation({ mutationFn: () => del(`/finance/imports/${id}`), onSuccess: () => { refresh(); nav("/import"); } });
+  const discard = useMutation({ mutationFn: () => del(`/finance/imports/${id}`), onSuccess: () => { refresh(); nav("/import"); }, onError: () => setDialog(null) });
   const rollback = useMutation({
     mutationFn: (reason: string) => post(`/finance/imports/${id}/rollback`, { reason }),
-    onSuccess: () => { setNotice("Import rolled back."); refresh(); refreshLedger(); },
+    onSuccess: () => { setDialog(null); setNotice("Import rolled back."); refresh(); refreshLedger(); },
+    onError: () => setDialog(null),
   });
-  const error = patchRow.error ?? bulk.error ?? reapply.error ?? commit.error ?? discard.error ?? rollback.error;
+  const error = batch.error ?? rows.error ?? patchRow.error ?? bulk.error ?? reapply.error ?? commit.error ?? discard.error ?? rollback.error;
 
   // Category choices: the most likely kinds first (expenses for money out, income for money in).
   const optionsFor = useMemo(() => {
     const base = (accounts.data ?? []).filter((a) => postable(a) && a.id !== b?.account_id);
     const sorted = (order: string[]) => {
       const rank = (k: string) => { const i = order.indexOf(k); return i < 0 ? 99 : i; };
-      return [...base].sort((x, y) => rank(x.kind) - rank(y.kind) || x.full_path.localeCompare(y.full_path));
+      return [...base].sort((x, y) => rank(x.kind) - rank(y.kind) || x.full_path.localeCompare(y.full_path)).map((a) => ({ value: a.id, label: a.full_path }));
     };
     const outList = sorted(OUT_KINDS);
     const inList = sorted(IN_KINDS);
@@ -82,177 +100,171 @@ export function ImportReviewPage({ me }: { me: Me }) {
   };
   const shown = allRows.filter((r) =>
     tab === "all" ? true : tab === "attention" ? needsAttention(r) : tab === "matches" ? r.dup_kind === "possible" : tab === "duplicates" ? r.dup_kind === "exact" : r.decision === "skip");
-  const toggle = (rid: string) => setSelected((s) => { const n = new Set(s); if (n.has(rid)) n.delete(rid); else n.add(rid); return n; });
   const pending = (b?.undecided_count ?? 0) + (b?.needs_category_count ?? 0);
-
   const setRow = (r: StagedRow, patch: object) => patchRow.mutate({ rowId: r.id, patch });
-
-  const renderRow = (r: StagedRow) => {
-    const label = r.proposal.description || title(r.merchant_key) || r.description;
-    const cat = r.proposal.category_account_id ?? "";
-    const attention = needsAttention(r);
-    return (
-      <Fragment key={r.id}>
-        <tr className={r.decision === "skip" ? "dim" : attention ? "attention" : undefined}>
-          {editable && <td><input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} aria-label={`select row ${r.row_no}`} /></td>}
-          <td className="nowrap">{r.booking_date}</td>
-          <td>
-            <strong>{label}</strong>
-            {r.proposal.source === "rule" && <span className="tag">rule: {r.proposal.rule_name}</span>}
-            {r.proposal.source === "history" && <span className="tag">learned</span>}
-            {r.dup_kind === "exact" && <span className="tag">already imported</span>}
-            <div className="muted small" title={r.description}>{r.description.length > 110 ? `${r.description.slice(0, 110)}…` : r.description}</div>
-            {r.dup_kind === "possible" && <div className="small">Matches your entry “{r.match_description}” of {r.match_date}</div>}
-          </td>
-          <td className={`num nowrap ${r.amount_minor < 0 ? "neg" : "pos"}`}>{fmt(r.amount_minor, r.currency)}</td>
-          <td>
-            {editable ? (
-              <select value={r.decision ?? ""} onChange={(e) => setRow(r, { decision: e.target.value || null })} disabled={patchRow.isPending}>
-                <option value="">Decide…</option>
-                {r.dup_kind !== "exact" && <option value="create">Create</option>}
-                {r.match_transaction_id && r.dup_kind !== "exact" && <option value="link">Link to my entry</option>}
-                <option value="skip">Skip</option>
-              </select>
-            ) : <span className="muted">{r.decision ?? ""}</span>}
-          </td>
-          <td>
-            {editable && r.decision !== "skip" && r.decision !== "link" ? (
-              <select value={cat} onChange={(e) => setRow(r, { category_account_id: e.target.value || null })} disabled={patchRow.isPending}>
-                <option value="">Category…</option>
-                {optionsFor(r).map((a) => <option key={a.id} value={a.id}>{a.full_path}</option>)}
-              </select>
-            ) : <span className="muted small">{accounts.data?.find((a) => a.id === cat)?.full_path ?? ""}</span>}
-          </td>
-          <td className="end">{editable && <button className="ghost" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "Less" : "More"}</button>}</td>
-        </tr>
-        {editable && open === r.id && (
-          <tr>
-            <td colSpan={7}>
-              <div className="row">
-                <label className="grow">Payee
-                  <select value={r.proposal.payee_id ?? ""} onChange={(e) => setRow(r, { payee_id: e.target.value || null })}>
-                    <option value="">(none)</option>
-                    {payees.data?.filter((p) => !p.archived_at).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </label>
-                <label className="grow">Person
-                  <select value={r.proposal.contact_id ?? ""} onChange={(e) => setRow(r, { contact_id: e.target.value || null })}>
-                    <option value="">(none)</option>
-                    {contacts.data?.filter((c) => !c.archived_at).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </label>
-                <label className="grow">Tags
-                  <input key={`t-${r.id}-${r.proposal.tags.join(" ")}`} defaultValue={r.proposal.tags.join(" ")} placeholder="trip:japan-2027"
-                    onBlur={(e) => { const t = e.target.value.split(/[\s,]+/).filter(Boolean); if (t.join(" ") !== r.proposal.tags.join(" ")) setRow(r, { tags: t }); }} />
-                </label>
-                <label className="grow">Description
-                  <input key={`d-${r.id}-${r.proposal.description ?? ""}`} defaultValue={r.proposal.description ?? ""} placeholder={title(r.merchant_key)}
-                    onBlur={(e) => { const v = e.target.value.trim(); if (v !== (r.proposal.description ?? "")) setRow(r, { description: v || null }); }} />
-                </label>
-                <button type="button" className="ghost" onClick={() => setRuleFor(r)}>Make rule from this line</button>
-              </div>
-            </td>
-          </tr>
-        )}
-      </Fragment>
-    );
-  };
+  const accountPath = (aid: string) => accounts.data?.find((a) => a.id === aid)?.full_path ?? "";
 
   return (
-    <>
-      <p><Link to="/import">← Imports</Link></p>
-      <div className="row between">
-        <h1>{b?.filename ?? "Import"}</h1>
-        {b && <span className="tag">{b.status.replace("_", " ")}</span>}
-      </div>
-      {b && <p className="muted">Statement of <strong>{b.account_path}</strong> · {b.row_count} lines · {b.format.toUpperCase()}</p>}
+    <SpaceBetween size="l">
+      <Box><RLink to="/import">← Imports</RLink></Box>
+      <Header variant="h1" description={b ? `Statement of ${b.account_path} · ${b.row_count} lines · ${b.format.toUpperCase()}` : undefined}
+        info={b && <Badge color={STATUS_COLOR[b.status]}>{b.status.replace("_", " ")}</Badge>}>{b?.filename ?? "Import"}</Header>
+
       {b && b.warnings.length > 0 && (
-        <details className="card">
-          <summary>{b.warnings.length} lines were skipped while reading the file</summary>
-          <ul className="small">{b.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-        </details>
+        <ExpandableSection headerText={`${b.warnings.length} lines were skipped while reading the file`}>
+          <ul>{b.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+        </ExpandableSection>
       )}
-      {notice && <p className="notice">{notice}</p>}
-      {error && <p className="error">{explain(error)}</p>}
+      {notice && <Alert type="success" dismissible onDismiss={() => setNotice(null)}>{notice}</Alert>}
+      <ErrorAlert error={error} />
 
       {b?.status === "review" && (
-        <section className="card">
-          <div className="row between">
-            <div>
-              <strong>{b.create_count}</strong> to create · <strong>{b.link_count}</strong> to link to your entries · <strong>{b.skip_count}</strong> skipped
-              {pending > 0 && <span className="neg"> · {pending} still need a decision or a category</span>}
-            </div>
+        <Container>
+          <SpaceBetween size="s" direction="horizontal">
+            <Box><strong>{b.create_count}</strong> to create · <strong>{b.link_count}</strong> to link to your entries · <strong>{b.skip_count}</strong> skipped</Box>
+            {pending > 0 && <Box color="text-status-error">{pending} still need a decision or a category</Box>}
             {editable && (
-              <div className="row">
-                <button className="ghost" onClick={() => reapply.mutate()} disabled={reapply.isPending}>Re-apply rules</button>
-                <button className="ghost danger" onClick={() => window.confirm("Throw this import away?") && discard.mutate()}>Discard</button>
-                <button disabled={pending > 0 || commit.isPending} onClick={() => window.confirm(`Create ${b.create_count} transactions and link ${b.link_count}?`) && commit.mutate()}>Commit</button>
-              </div>
+              <SpaceBetween size="xs" direction="horizontal">
+                <Button onClick={() => reapply.mutate()} loading={reapply.isPending}>Re-apply rules</Button>
+                <Button onClick={() => setDialog("discard")}>Discard</Button>
+                <Button variant="primary" disabled={pending > 0} loading={commit.isPending} onClick={() => setDialog("commit")}>Commit</Button>
+              </SpaceBetween>
             )}
-          </div>
-        </section>
+          </SpaceBetween>
+        </Container>
       )}
       {b?.status === "committed" && (
-        <section className="card row between">
-          <span>Committed {b.committed_at && new Date(b.committed_at).toLocaleString()}: {b.created_tx} transactions created, {b.link_count} linked.</span>
-          {me.permissions.includes("finance:transaction:write") && (
-            <button className="ghost danger" onClick={() => { const reason = window.prompt("Why are you rolling this import back?"); if (reason?.trim()) rollback.mutate(reason.trim()); }}>Roll back</button>
+        <Container>
+          <SpaceBetween size="s" direction="horizontal">
+            <Box>Committed {b.committed_at && new Date(b.committed_at).toLocaleString()}: {b.created_tx} transactions created, {b.link_count} linked.</Box>
+            {me.permissions.includes("finance:transaction:write") && <Button onClick={() => setDialog("rollback")}>Roll back</Button>}
+          </SpaceBetween>
+        </Container>
+      )}
+      {b?.status === "rolled_back" && <Alert type="info">Rolled back{b.rollback_reason ? `: ${b.rollback_reason}` : ""}. The rows can be imported again.</Alert>}
+
+      <SegmentedControl
+        selectedId={tab}
+        onChange={(e) => setTab(e.detail.selectedId as Tab)}
+        options={([["all", "All"], ["attention", "Needs attention"], ["matches", "Matches"], ["duplicates", "Duplicates"], ["skipped", "Skipped"]] as [Tab, string][]).map(([t, name]) => ({ id: t, text: `${name} (${counts[t]})` }))}
+      />
+
+      <DataTable
+        id="import-review"
+        title="Statement lines"
+        pageSize={50}
+        loading={rows.isPending}
+        items={shown}
+        trackBy="id"
+        searchText={(r) => `${r.description} ${r.proposal.description ?? ""} ${r.merchant_key} ${r.booking_date} ${fmt(r.amount_minor, r.currency)}`}
+        searchPlaceholder="Find a line"
+        selectionType={editable ? "multi" : undefined}
+        // The table hands back the complete selection (this page changes, other pages and tabs stay as they are).
+        selectedItems={allRows.filter((r) => selected.has(r.id))}
+        onSelectionChange={(e) => setSelected(new Set(e.detail.selectedItems.map((r) => r.id)))}
+        ariaLabels={{ selectionGroupLabel: "Statement lines", allItemsSelectionLabel: () => "select all shown", itemSelectionLabel: (_, r) => `select row ${r.row_no}` }}
+        actions={editable && selected.size > 0 && (
+            <SpaceBetween direction="horizontal" size="xs">
+              <Box variant="strong" padding={{ top: "xs" }}>{selected.size} selected</Box>
+              <div style={{ minWidth: 260 }}>
+                <Pick value={bulkCategory} onChange={setBulkCategory} placeholder="Category…" options={(accounts.data ?? []).filter((a) => postable(a) && a.id !== b?.account_id).map((a) => ({ value: a.id, label: a.full_path }))} />
+              </div>
+              <Button variant="primary" disabled={!bulkCategory} loading={bulk.isPending} onClick={() => bulk.mutate({ category_account_id: bulkCategory, decision: "create" })}>Set category and create</Button>
+              <Button onClick={() => bulk.mutate({ decision: "skip" })}>Skip</Button>
+              <Button variant="link" onClick={() => setSelected(new Set())}>Clear</Button>
+            </SpaceBetween>
           )}
-        </section>
-      )}
-      {b?.status === "rolled_back" && <p className="muted">Rolled back{b.rollback_reason ? `: ${b.rollback_reason}` : ""}. The rows can be imported again.</p>}
+        emptyText="Nothing here."
+        footer={<Box color="text-body-secondary" fontSize="body-s">Amounts use the statement’s sign: negative is money leaving the account. “Link to my entry” marks a transaction you typed by hand as reconciled instead of creating a duplicate.</Box>}
+        columnDefinitions={[
+          { id: "date", header: "Date", sortingField: "booking_date", cell: (r) => r.booking_date, width: 115 },
+          { id: "desc", header: "Description", minWidth: 280, cell: (r) => {
+            const label = r.proposal.description || title(r.merchant_key) || r.description;
+            return (
+              <SpaceBetween size="xxs">
+                <span>
+                  <strong>{label}</strong>
+                  {r.proposal.source === "rule" && <> <Badge color="blue">rule: {r.proposal.rule_name}</Badge></>}
+                  {r.proposal.source === "history" && <> <Badge>learned</Badge></>}
+                  {r.dup_kind === "exact" && <> <Badge color="grey">already imported</Badge></>}
+                  {needsAttention(r) && r.decision !== "skip" && <> <Badge color="red">needs attention</Badge></>}
+                </span>
+                <Box color="text-body-secondary" fontSize="body-s">{r.description.length > 110 ? `${r.description.slice(0, 110)}…` : r.description}</Box>
+                {r.dup_kind === "possible" && <Box fontSize="body-s">Matches your entry “{r.match_description}” of {r.match_date}</Box>}
+              </SpaceBetween>
+            );
+          } },
+          { id: "amount", header: "Amount", width: 130, sortingField: "amount_minor", cell: (r) => <span className="num"><Box display="inline" color={r.amount_minor < 0 ? "text-status-error" : "text-status-success"}>{fmt(r.amount_minor, r.currency)}</Box></span> },
+          { id: "action", header: "Action", minWidth: 170, cell: (r) => editable ? (
+            <Pick value={r.decision ?? ""} ariaLabel={`Action for row ${r.row_no}`} disabled={patchRow.isPending} onChange={(v) => setRow(r, { decision: v || null })}
+              options={[
+                { value: "", label: "Decide…" },
+                ...(r.dup_kind !== "exact" ? [{ value: "create", label: "Create" }] : []),
+                ...(r.match_transaction_id && r.dup_kind !== "exact" ? [{ value: "link", label: "Link to my entry" }] : []),
+                { value: "skip", label: "Skip" },
+              ]} />
+          ) : (r.decision ?? "") },
+          { id: "cat", header: "Category", minWidth: 240, cell: (r) => editable && r.decision !== "skip" && r.decision !== "link" ? (
+            <Pick value={r.proposal.category_account_id ?? ""} ariaLabel={`Category for row ${r.row_no}`} placeholder="Category…" disabled={patchRow.isPending}
+              onChange={(v) => setRow(r, { category_account_id: v || null })} options={optionsFor(r)} />
+          ) : <Box color="text-body-secondary" fontSize="body-s">{accountPath(r.proposal.category_account_id ?? "")}</Box> },
+          { id: "more", header: "", width: 90, cell: (r) => editable && <Button variant="inline-link" onClick={() => setDetail(r)}>More</Button> },
+        ]}
+      />
 
-      <div className="seg" role="tablist">
-        {([["all", "All"], ["attention", "Needs attention"], ["matches", "Matches"], ["duplicates", "Duplicates"], ["skipped", "Skipped"]] as [Tab, string][]).map(([t, name]) => (
-          <button key={t} type="button" className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{name} ({counts[t]})</button>
-        ))}
-      </div>
+      {detail && <RowDetails key={detail.id} row={detail} payees={payees.data ?? []} contacts={contacts.data ?? []} saving={patchRow.isPending}
+        onClose={() => setDetail(null)} onRule={() => { setRuleFor(detail); setDetail(null); }}
+        onSave={(patch) => patchRow.mutate({ rowId: detail.id, patch }, { onSuccess: () => setDetail(null) })} />}
 
-      {editable && selected.size > 0 && (
-        <div className="card row">
-          <strong>{selected.size} selected</strong>
-          <select value={bulkCategory} onChange={(e) => setBulkCategory(e.target.value)}>
-            <option value="">Category…</option>
-            {(accounts.data ?? []).filter((a) => postable(a) && a.id !== b?.account_id).map((a) => <option key={a.id} value={a.id}>{a.full_path}</option>)}
-          </select>
-          <button disabled={!bulkCategory || bulk.isPending} onClick={() => bulk.mutate({ category_account_id: bulkCategory, decision: "create" })}>Set category and create</button>
-          <button className="ghost" onClick={() => bulk.mutate({ decision: "skip" })}>Skip</button>
-          <button className="ghost" onClick={() => setSelected(new Set())}>Clear</button>
-        </div>
-      )}
-
-      <section className="card">
-        <table>
-          <thead>
-            <tr>
-              {editable && <th><input type="checkbox" aria-label="select all shown" checked={shown.length > 0 && shown.every((r) => selected.has(r.id))}
-                onChange={(e) => setSelected(e.target.checked ? new Set(shown.map((r) => r.id)) : new Set())} /></th>}
-              <th>Date</th><th>Description</th><th className="num">Amount</th><th>Action</th><th>Category</th><th />
-            </tr>
-          </thead>
-          <tbody>{shown.map(renderRow)}</tbody>
-        </table>
-        {rows.isSuccess && shown.length === 0 && <p className="muted">Nothing here.</p>}
-        <p className="muted small">Amounts use the statement’s sign: negative is money leaving the account. “Link to my entry” marks a transaction you typed by hand as reconciled instead of creating a duplicate.</p>
-      </section>
+      {dialog === "commit" && b && <ConfirmModal title="Commit import" confirmLabel="Commit" onDismiss={() => setDialog(null)} onConfirm={() => commit.mutate()}
+        message={`Create ${b.create_count} transactions and link ${b.link_count} to your own entries? You can roll the import back afterwards.`} />}
+      {dialog === "discard" && <ConfirmModal title="Discard import" confirmLabel="Discard" onDismiss={() => setDialog(null)} onConfirm={() => discard.mutate()} message="Throw this import away? Nothing has been written to your ledger." />}
+      {dialog === "rollback" && <PromptModal title="Roll back import" label="Why are you rolling this import back?" confirmLabel="Roll back" onDismiss={() => setDialog(null)} onConfirm={(reason) => rollback.mutate(reason)} />}
 
       {ruleFor && accounts.data && (
-        <div className="backdrop" role="dialog" aria-modal="true">
-          <div className="dialog wide">
-            <h2>Make a rule from this line</h2>
-            <RuleForm
-              me={me} accounts={accounts.data} payees={payees.data ?? []} contacts={contacts.data ?? []}
-              initial={{
-                name: title(ruleFor.merchant_key) || "New rule",
-                conditions: { contains: [ruleFor.merchant_key.toLowerCase()], contains_any: [], direction: ruleFor.amount_minor < 0 ? "out" : "in" },
-                actions: { category_account_id: ruleFor.proposal.category_account_id, payee_id: ruleFor.proposal.payee_id, contact_id: ruleFor.proposal.contact_id, tags: ruleFor.proposal.tags },
-              }}
-              onSaved={() => { setRuleFor(null); qc.invalidateQueries({ queryKey: ["rules"] }); reapply.mutate(); }}
-              onCancel={() => setRuleFor(null)}
-            />
-          </div>
-        </div>
+        <RuleForm
+          me={me} accounts={accounts.data} payees={payees.data ?? []} contacts={contacts.data ?? []}
+          title="Make a rule from this line"
+          initial={{
+            name: title(ruleFor.merchant_key) || "New rule",
+            conditions: { contains: [ruleFor.merchant_key.toLowerCase()], contains_any: [], direction: ruleFor.amount_minor < 0 ? "out" : "in" },
+            actions: { category_account_id: ruleFor.proposal.category_account_id, payee_id: ruleFor.proposal.payee_id, contact_id: ruleFor.proposal.contact_id, tags: ruleFor.proposal.tags },
+          }}
+          onSaved={() => { setRuleFor(null); qc.invalidateQueries({ queryKey: ["rules"] }); reapply.mutate(); }}
+          onCancel={() => setRuleFor(null)}
+        />
       )}
-    </>
+    </SpaceBetween>
+  );
+}
+
+/** Payee, person, tags and description of one statement line, saved together. */
+function RowDetails({ row, payees, contacts, saving, onClose, onRule, onSave }: {
+  row: StagedRow; payees: { id: string; name: string; archived_at: string | null }[]; contacts: { id: string; name: string; archived_at: string | null }[];
+  saving: boolean; onClose: () => void; onRule: () => void; onSave: (patch: object) => void;
+}) {
+  const p = row.proposal;
+  const [payee, setPayee] = useState(p.payee_id ?? "");
+  const [contact, setContact] = useState(p.contact_id ?? "");
+  const [tags, setTags] = useState(p.tags.join(" "));
+  const [description, setDescription] = useState(p.description ?? "");
+  const save = () => onSave({
+    payee_id: payee || null, contact_id: contact || null,
+    tags: tags.split(/[\s,]+/).filter(Boolean), description: description.trim() || null,
+  });
+  return (
+    <Modal visible size="large" onDismiss={onClose} header={`Line ${row.row_no}: ${row.description.slice(0, 60)}`}
+      footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs">
+        <Button variant="link" onClick={onRule}>Make rule from this line</Button>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" loading={saving} onClick={save}>Save</Button>
+      </SpaceBetween></Box>}>
+      <ColumnLayout columns={2}>
+        <FormField label="Payee"><Pick value={payee} onChange={setPayee} empty="(none)" options={payees.filter((x) => !x.archived_at || x.id === payee).map((x) => ({ value: x.id, label: x.name }))} /></FormField>
+        <FormField label="Person"><Pick value={contact} onChange={setContact} empty="(none)" options={contacts.filter((x) => !x.archived_at || x.id === contact).map((x) => ({ value: x.id, label: x.name }))} /></FormField>
+        <FormField label="Tags"><Input value={tags} placeholder="trip:japan-2027" onChange={(e) => setTags(e.detail.value)} /></FormField>
+        <FormField label="Description"><Input value={description} placeholder={title(row.merchant_key)} onChange={(e) => setDescription(e.detail.value)} /></FormField>
+      </ColumnLayout>
+    </Modal>
   );
 }

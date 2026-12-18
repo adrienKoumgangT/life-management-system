@@ -1,10 +1,21 @@
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import FormField from "@cloudscape-design/components/form-field";
+import Input from "@cloudscape-design/components/input";
+import Modal from "@cloudscape-design/components/modal";
+import SegmentedControl from "@cloudscape-design/components/segmented-control";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import DatePicker from "@cloudscape-design/components/date-picker";
 import { useMutation } from "@tanstack/react-query";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import { post, put } from "../api/client";
 import type { Account, Contact, Me, Payee, Tx } from "../api/types";
 import { postable } from "../lib/accounts";
 import { explain } from "../lib/errors";
 import { fmt, toInput, toMinor } from "../lib/money";
+import { ErrorAlert, Pick } from "./common";
 
 type Mode = "expense" | "income" | "transfer" | "custom";
 interface Line { account_id: string; amount: string; memo: string; currency: string }
@@ -40,7 +51,8 @@ export function TransactionForm({ me, accounts, payees, contacts, tx, onClose, o
     tx ? tx.postings.map((p) => ({ account_id: p.account_id, amount: toInput(p.amount_minor, p.currency), memo: p.memo ?? "", currency: p.currency })) : [blankLine(), blankLine()],
   );
   const [error, setError] = useState<string | null>(null);
-  const [key] = useState(newKey);
+  // One idempotency key per distinct request body: a retry of the same request is safe, an edited one is a new request.
+  const keys = useRef(new Map<string, string>());
 
   const lineCur = (l: Line) => l.currency || curOf(l.account_id);
   const sums = new Map<string, number>();
@@ -51,6 +63,14 @@ export function TransactionForm({ me, accounts, payees, contacts, tx, onClose, o
     }
   }
   const off = [...sums].filter(([, v]) => v !== 0);
+
+  const changeMode = (m: Mode) => {
+    // The account lists differ per mode, so a previous choice would point at the wrong kind of account.
+    setMode(m);
+    setFromId("");
+    setToId("");
+    setError(null);
+  };
 
   const pickPayee = (id: string) => {
     setPayeeId(id);
@@ -85,117 +105,110 @@ export function TransactionForm({ me, accounts, payees, contacts, tx, onClose, o
   };
 
   const save = useMutation({
-    mutationFn: async (body: object) =>
-      tx ? put(`/finance/transactions/${tx.id}`, { ...body, version: tx.version }) : post("/finance/transactions", body, { "Idempotency-Key": key }),
+    mutationFn: async (body: object) => {
+      if (tx) return put(`/finance/transactions/${tx.id}`, { ...body, version: tx.version });
+      const sig = JSON.stringify(body);
+      let key = keys.current.get(sig);
+      if (!key) { key = newKey(); keys.current.set(sig, key); }
+      return post("/finance/transactions", body, { "Idempotency-Key": key });
+    },
     onSuccess: onSaved,
     onError: (e) => setError(explain(e)),
   });
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const submit = () => {
     setError(null);
     if (!description.trim()) return setError("Add a short description.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError("Choose a valid date.");
     const postings = build();
     if (typeof postings === "string") return setError(postings);
     save.mutate({
-      booking_date: date, description, payee_id: payeeId || null, contact_id: contactId || null, status,
-      notes: notes || null, postings, tags: tagsText.split(/[\s,]+/).filter(Boolean),
+      booking_date: date, description: description.trim(), payee_id: payeeId || null, contact_id: contactId || null, status,
+      notes: notes.trim() || null, postings, tags: tagsText.split(/[\s,]+/).filter(Boolean),
     });
   };
 
-  const acct = (label: string, value: string, set: (v: string) => void, list: Account[]) => (
-    <label>{label}
-      <select value={value} onChange={(e) => set(e.target.value)}>
-        <option value="">Choose…</option>
-        {list.map((a) => <option key={a.id} value={a.id}>{a.full_path}</option>)}
-      </select>
-    </label>
+  const upLine = (i: number, patch: Partial<Line>) => setLines(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const opts = (list: Account[]) => list.map((a) => ({ value: a.id, label: a.full_path }));
+  const amountField = (
+    <FormField label={`Amount${fromId || toId ? ` (${mode === "income" ? curOf(toId) : curOf(fromId)})` : ""}`}>
+      <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.detail.value)} />
+    </FormField>
   );
 
   return (
-    <div className="backdrop" role="dialog" aria-modal="true" aria-labelledby="tx-title">
-      <form className="dialog wide" onSubmit={submit}>
-        <h2 id="tx-title">{tx ? "Edit transaction" : "New transaction"}</h2>
-        {!tx && (
-          <div className="seg" role="tablist">
-            {(["expense", "income", "transfer", "custom"] as Mode[]).map((m) => (
-              <button type="button" key={m} className={m === mode ? "on" : ""} onClick={() => setMode(m)}>{m === "custom" ? "Custom split" : m[0].toUpperCase() + m.slice(1)}</button>
-            ))}
-          </div>
-        )}
-        <div className="row">
-          <label>Date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-          <label className="grow">Description<input value={description} onChange={(e) => setDescription(e.target.value)} autoFocus /></label>
-        </div>
+    <Modal
+      visible size="large" onDismiss={onClose} header={tx ? "Edit transaction" : "New transaction"}
+      footer={<Box float="right"><SpaceBetween direction="horizontal" size="xs">
+        <Button variant="link" onClick={onClose}>Cancel</Button>
+        <Button variant="primary" loading={save.isPending} onClick={submit}>{tx ? "Save changes" : "Add transaction"}</Button>
+      </SpaceBetween></Box>}
+    >
+      <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <SpaceBetween size="m">
+          {!tx && (
+            <SegmentedControl
+              selectedId={mode}
+              onChange={(e) => changeMode(e.detail.selectedId as Mode)}
+              options={[{ id: "expense", text: "Expense" }, { id: "income", text: "Income" }, { id: "transfer", text: "Transfer" }, { id: "custom", text: "Custom split" }]}
+            />
+          )}
+          <ColumnLayout columns={2}>
+            <FormField label="Date"><DatePicker value={date} onChange={(e) => setDate(e.detail.value)} placeholder="YYYY/MM/DD" /></FormField>
+            <FormField label="Description"><Input value={description} onChange={(e) => setDescription(e.detail.value)} autoFocus /></FormField>
+          </ColumnLayout>
 
-        {mode === "expense" && <div className="row">
-          {acct("Paid from", fromId, setFromId, money)}
-          {acct("Category", toId, setToId, expenses)}
-          <label>Amount<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: "8rem" }} /></label>
-        </div>}
-        {mode === "income" && <div className="row">
-          {acct("Received into", toId, setToId, money)}
-          {acct("Source", fromId, setFromId, incomes)}
-          <label>Amount<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: "8rem" }} /></label>
-        </div>}
-        {mode === "transfer" && <div className="row">
-          {acct("From", fromId, setFromId, money)}
-          {acct("To", toId, setToId, money)}
-          <label>Amount<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: "8rem" }} /></label>
-        </div>}
-        {mode === "custom" && (
-          <div>
-            <p className="muted small">Positive amounts are debits (money in, or expense), negative are credits. Each currency must add up to zero.</p>
-            {lines.map((l, i) => (
-              <div className="row" key={i}>
-                <label className="grow">Account
-                  <select value={l.account_id} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, account_id: e.target.value, currency: "" } : x)))}>
-                    <option value="">Choose…</option>
-                    {usable.map((a) => <option key={a.id} value={a.id}>{a.full_path}</option>)}
-                  </select>
-                </label>
-                <label>Amount ({l.account_id ? lineCur(l) : base})<input inputMode="decimal" value={l.amount} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} style={{ width: "8rem" }} /></label>
-                <label className="grow">Memo<input value={l.memo} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, memo: e.target.value } : x)))} /></label>
-                {lines.length > 2 && <button type="button" className="ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))}>✕</button>}
-              </div>
-            ))}
-            <div className="row">
-              <button type="button" className="ghost" onClick={() => setLines([...lines, blankLine()])}>Add line</button>
-              {off.length === 0 ? <span className="pos">Balanced</span> : <span className="neg">Off by {off.map(([c, v]) => fmt(v, c)).join(", ")}</span>}
-            </div>
-          </div>
-        )}
+          {mode === "expense" && <ColumnLayout columns={3}>
+            <FormField label="Paid from"><Pick value={fromId} onChange={setFromId} options={opts(money)} /></FormField>
+            <FormField label="Category"><Pick value={toId} onChange={setToId} options={opts(expenses)} /></FormField>
+            {amountField}
+          </ColumnLayout>}
+          {mode === "income" && <ColumnLayout columns={3}>
+            <FormField label="Received into"><Pick value={toId} onChange={setToId} options={opts(money)} /></FormField>
+            <FormField label="Source"><Pick value={fromId} onChange={setFromId} options={opts(incomes)} /></FormField>
+            {amountField}
+          </ColumnLayout>}
+          {mode === "transfer" && <ColumnLayout columns={3}>
+            <FormField label="From"><Pick value={fromId} onChange={setFromId} options={opts(money)} /></FormField>
+            <FormField label="To"><Pick value={toId} onChange={setToId} options={opts(money)} /></FormField>
+            {amountField}
+          </ColumnLayout>}
+          {mode === "custom" && (
+            <SpaceBetween size="s">
+              <Box color="text-body-secondary" fontSize="body-s">Positive amounts are debits (money in, or expense), negative are credits. Each currency must add up to zero.</Box>
+              {lines.map((l, i) => (
+                <ColumnLayout key={i} columns={lines.length > 2 ? 4 : 3}>
+                  <FormField label="Account"><Pick value={l.account_id} onChange={(v) => upLine(i, { account_id: v, currency: "" })} options={opts(usable)} /></FormField>
+                  <FormField label={`Amount (${l.account_id ? lineCur(l) : base})`}><Input inputMode="decimal" value={l.amount} onChange={(e) => upLine(i, { amount: e.detail.value })} /></FormField>
+                  <FormField label="Memo"><Input value={l.memo} onChange={(e) => upLine(i, { memo: e.detail.value })} /></FormField>
+                  {lines.length > 2 && <FormField label=" "><Button iconName="close" variant="icon" ariaLabel={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))} /></FormField>}
+                </ColumnLayout>
+              ))}
+              <SpaceBetween direction="horizontal" size="m">
+                <Button iconName="add-plus" onClick={() => setLines([...lines, blankLine()])}>Add line</Button>
+                {off.length === 0 ? <StatusIndicator type="success">Balanced</StatusIndicator> : <StatusIndicator type="error">Off by {off.map(([c, v]) => fmt(v, c)).join(", ")}</StatusIndicator>}
+              </SpaceBetween>
+            </SpaceBetween>
+          )}
 
-        <div className="row">
-          <label className="grow">Payee
-            <select value={payeeId} onChange={(e) => pickPayee(e.target.value)}>
-              <option value="">(none)</option>
-              {payees.filter((p) => !p.archived_at || p.id === payeeId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
-          <label className="grow">Person or organisation
-            <select value={contactId} onChange={(e) => setContactId(e.target.value)}>
-              <option value="">(none)</option>
-              {contacts.filter((c) => !c.archived_at || c.id === contactId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-          <label>Status
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="cleared">Cleared</option><option value="pending">Pending</option>
-              {tx && <option value="reconciled">Reconciled</option>}
-            </select>
-          </label>
-        </div>
-        <div className="row">
-          <label className="grow">Tags<input value={tagsText} placeholder="trip:japan-2027 gift" onChange={(e) => setTagsText(e.target.value)} /></label>
-          <label className="grow">Notes<input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-        </div>
-        {error && <p className="error">{error}</p>}
-        <div className="row end">
-          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
-          <button disabled={save.isPending}>{tx ? "Save changes" : "Add transaction"}</button>
-        </div>
+          <ColumnLayout columns={3}>
+            <FormField label="Payee">
+              <Pick value={payeeId} onChange={pickPayee} empty="(none)" options={payees.filter((p) => !p.archived_at || p.id === payeeId).map((p) => ({ value: p.id, label: p.name }))} />
+            </FormField>
+            <FormField label="Person or organisation">
+              <Pick value={contactId} onChange={setContactId} empty="(none)" options={contacts.filter((c) => !c.archived_at || c.id === contactId).map((c) => ({ value: c.id, label: c.name }))} />
+            </FormField>
+            <FormField label="Status">
+              <Pick value={status} onChange={setStatus} options={[{ value: "cleared", label: "Cleared" }, { value: "pending", label: "Pending" }, ...(tx ? [{ value: "reconciled", label: "Reconciled" }] : [])]} />
+            </FormField>
+          </ColumnLayout>
+          <ColumnLayout columns={2}>
+            <FormField label="Tags" description="Separate with spaces."><Input value={tagsText} placeholder="trip:japan-2027 gift" onChange={(e) => setTagsText(e.detail.value)} /></FormField>
+            <FormField label="Notes"><Input value={notes} onChange={(e) => setNotes(e.detail.value)} /></FormField>
+          </ColumnLayout>
+          <ErrorAlert error={error} />
+        </SpaceBetween>
       </form>
-    </div>
+    </Modal>
   );
 }

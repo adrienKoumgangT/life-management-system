@@ -14,4 +14,23 @@
 Why 12 months by default: six months is too short to see seasonality (holidays, insurance, yearly bills), 24 is there when you want a longer view.
 
 #### Charts
-Plain SVG drawn by `components/MonthChart.tsx`; no charting library (smaller bundle, strict CSP, works offline). Hover a bar or point for the exact amount.
+Cloudscape's `MixedLineBarChart`, wrapped by `components/MonthChart.tsx` (SVG, no extra charting library, colours from design tokens so they follow light and dark mode). Hover a bar or point for the exact amount; click a legend entry to hide a series.
+
+
+### 16.2 Tables
+
+Every list is a `DataTable` (`docs/frontend.md`): click a header to sort, type in the search box to filter, use the gear icon for rows per page,
+wrapped lines, compact rows and which columns to show (remembered per table in the browser). Exceptions: Transactions is paged by the server
+("Load more", no client sorting) and the Accounts tree keeps its hierarchy order.
+
+| Page | Route | Table features |
+|---|---|---|
+| Transactions | `/transactions` | Filters (dates, account, person, tag, search, voided); load more; edit and void |
+| Accounts | `/accounts` | Tree with balances; net worth per currency |
+| Register | `/accounts/{id}` | Running balance; search; 50 per page |
+| Import statements | `/import` | Sort, search, page |
+| Import review | `/import/{id}` | Tabs by state, search, sort by date and amount, row selection with bulk actions that survives paging |
+| Categorisation rules | `/rules` | Sorted by priority; search over conditions and actions |
+| People and payees | `/contacts` | Two tables; show archived |
+| Reports | `/reports` | People table and last six months; month picker |
+| Members, Files, Security, Audit log | `/members`, `/files`, `/security`, `/audit` | Sort, search, page; the audit log keeps 200 events and a sticky header |

@@ -1,44 +1,53 @@
 # Documentation
 
-- `design/` Design document for Core, Auth and Finance (export the Claude doc to Markdown here).
-- `adr/` Architecture decision records (0004 ledger, 0005 contacts and payees, 0008 statement import).
-- `guides/` How-to guides: `tracking-a-month.md`, `importing-a-statement.md`.
-- `observability.md` Metrics, logs, dashboards, alerts, Swagger, health checks, backups.
+| Where | What |
+|---|---|
+| `design/` | The design document, split into numbered chapters (problem, requirements, use cases, domain, API, security, architecture, tests, gaps, pages) |
+| `adr/` | Architecture decision records. Where an ADR and the design chapters differ, the ADR wins |
+| `database.md` | Migrations, how to write a routine, the SQL tests, what migration 0016 changed |
+| `frontend.md` | Cloudscape conventions, the shared table, charts, how to add a page |
+| `guides/` | How-to guides: `tracking-a-month.md`, `importing-a-statement.md` |
+| `observability.md` | Metrics, logs, dashboards, alerts, Swagger, health checks, backups |
+| `samples/` | Example statements |
+
+ADRs: 0001 database function interface, 0002 RustFS presigned files, 0003 repo layout and stack, 0004 double-entry ledger,
+0005 contacts and payees, 0006 observability stack, 0007 OpenAPI and health, 0008 statement import, 0009 charts, 0010 Cloudscape frontend.
 
 ## Milestone status
 
 | Milestone | Status |
 |---|---|
-| M0 Foundations: repo, Compose, Postgres, RustFS, migrations, API skeleton, web shell | scaffolded |
-| M1 Auth core: users, workspaces, password + TOTP + recovery codes, sessions, PATs, RBAC, audit, step-up | scaffolded; passkeys not yet |
-| M2 Ledger MVP: accounts tree, transactions with postings, balances, payees, contacts, tags, register, monthly reports | scaffolded (not compiled or run) |
-| M2b Operations: Swagger/OpenAPI, Prometheus, Grafana, Loki, alerts, health checks, backups, CI | scaffolded (not compiled or run) |
-| M3 Import: CSV/OFX/QIF, review inbox, duplicates, reconciliation, rules, rollback | scaffolded (not compiled or run) |
+| M0 Foundations: repo, Compose, Postgres, RustFS, migrations, API skeleton, web shell | built, stack starts and is healthy |
+| M1 Auth core: users, workspaces, password + TOTP + recovery codes, sessions, PATs, RBAC, audit, step-up | built; passkeys not yet |
+| M2 Ledger MVP: accounts tree, transactions with postings, balances, payees, contacts, tags, register, monthly reports | built; SQL tests pass |
+| M2b Operations: Swagger/OpenAPI, Prometheus, Grafana, Loki, alerts, health checks, backups | built; CI workflow not in the repo yet |
+| M2c Trends and detail pages | built |
+| M2d Review pass: Cloudscape frontend, shared tables, migration 0016 and backend fixes | done (see `../MILESTONES.md`) |
+| M3 Import: CSV/OFX/QIF, review inbox, duplicates, reconciliation, rules, rollback | built; SQL tests pass |
 | M4 Budgets and recurring | next |
+
+"Built" means the code compiles, the stack starts and the automated checks below pass; the manual checks (a real month, a real statement) are
+still yours to do.
 
 ## First run checklist
 
-1. `cd backend && cargo build`, fix any compile errors, then commit `Cargo.lock` (the Docker build uses it with `--locked`).
-   Known: `utoipa-swagger-ui` 8.1.0 needs `zip` 2.2.x; `life-app/Cargo.toml` pins it (build-dependency). If you see `ZipFile` / `InvalidArchive` errors from its build.rs, that pin is missing.
-2. `cd frontend && npm install && npx tsc --noEmit`; commit `package-lock.json`.
-3. `make up`, open http://localhost:8080, register the first user.
-4. `make db-test` (the API role must not be able to read `core.*`).
-5. Upload a file on the Files page (checks RustFS CORS + presigned URLs).
-6. Enable TOTP, log out, log in again.
-7. `make db-test-ledger` (ledger invariants: balance, idempotency, versions, reports).
-8. Accounts → create starter accounts, record a few transactions, check Reports (see `guides/tracking-a-month.md`).
-9. `cd backend && cargo test` (domain and property tests).
-10. `make obs-up`, open http://localhost:3000 (Grafana, folder Life) and http://localhost:8080/api/docs (Swagger UI).
-11. `make backup`, then restore the dump into a scratch database once.
-12. `make db-test-import` (staging, duplicates, matches, commit, rollback).
-13. `python3 -m unittest -v test_reader` in `tools/pdf-to-csv`; then Import → `docs/samples/intesa-example.csv` into a test account.
+1. `make up`, open http://localhost:8080, register the first user.
+2. Automated checks: `cd backend && cargo test`; `make db-test`, `make db-test-ledger`, `make db-test-import`, `make db-test-trends`, `make db-test-fixes`;
+   `cd frontend && npm install && npx tsc --noEmit`; `cd tools/pdf-to-csv && python3 -m unittest -v test_reader`.
+3. Upload a file on the Files page (checks RustFS CORS and presigned URLs).
+4. Enable TOTP, sign out, sign in again.
+5. Accounts: create starter accounts, record a few transactions, check Reports (`guides/tracking-a-month.md`).
+6. Import `docs/samples/intesa-example.csv` into a test account (`guides/importing-a-statement.md`).
+7. `make obs-up`, open http://localhost:3000 (Grafana, folder Life) and http://localhost:8080/api/docs (Swagger UI).
+8. `make backup`, then restore the dump into a scratch database once.
 
-## Known gaps in M1
+Known test status: `cargo test` has one failing test, `import::amount::tests::refuses_garbage_and_extra_precision`
+(`38.761` with automatic decimals is read as thousands; the test expects a refusal). It fails without the review changes too; decide whether
+the rule or the test is right.
 
-- **Passkeys (WebAuthn)** are not implemented yet; the `credential` table already has the columns.
-- No OpenAPI generation yet; `frontend/src/api/types.ts` is written by hand.
-- No Rust integration tests or Playwright tests yet (the authorization matrix test is the first to add).
-- Row-level security is replaced by the function interface (see ADR 0001); revisit if you add a second DB client.
+## Known gaps
+
+The list lives in `design/11 - Known gaps and risks.md`.
 
 ## Dependency constraints worth knowing
 

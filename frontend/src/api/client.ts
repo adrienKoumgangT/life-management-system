@@ -18,21 +18,32 @@ export async function api<T = void>(
   headers?: Record<string, string>,
   retried = false,
 ): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
-    method,
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-Requested-With": "life", ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, {
+      method,
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "life", ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "network", "Cannot reach the server. Check your connection and try again.");
+  }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : undefined;
+  // Proxies and gateways answer with HTML on failure; never let a parse error hide the real status.
+  let data: { code?: string; detail?: string } | undefined;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    data = undefined;
+  }
   if (!res.ok) {
     const code: string = data?.code ?? "error";
     if (code === "step_up_required" && stepUpHandler && !retried) {
       await stepUpHandler();
       return api<T>(method, path, body, headers, true);
     }
-    throw new ApiError(res.status, code, data?.detail ?? res.statusText);
+    throw new ApiError(res.status, code, data?.detail ?? (res.statusText || `Request failed (${res.status})`));
   }
   return data as T;
 }

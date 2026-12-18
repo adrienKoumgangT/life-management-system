@@ -1,16 +1,22 @@
+import Box from "@cloudscape-design/components/box";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import ProgressBar from "@cloudscape-design/components/progress-bar";
+import SpaceBetween from "@cloudscape-design/components/space-between";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { get, qs } from "../api/client";
 import { useAccounts } from "../api/queries";
 import type { CategoryBreakdownRow, CategoryTrendRow, Me, MonthlyRow, Tx } from "../api/types";
+import { ErrorAlert, RLink, Stat } from "../components/common";
 import { MonthChart } from "../components/MonthChart";
+import { TrendControls } from "../components/TrendControls";
 import { TxList } from "../components/TxList";
 import { fmt } from "../lib/money";
 import { lastMonths, monthEnd, monthLabel, monthStart } from "../lib/months";
 import { COLORS, completed, mean, pickCurrency, seriesFor, sum, type Series } from "../lib/trends";
-
-const WINDOWS = [6, 12, 24];
 
 export function CategoryPage({ me }: { me: Me }) {
   const { id = "" } = useParams();
@@ -36,8 +42,7 @@ export function CategoryPage({ me }: { me: Me }) {
   const currencies = [...new Set((trend.data ?? []).map((r) => r.currency))];
   const currency = pickCurrency(currencies, base, chosen);
   const values = seriesFor(trend.data, currency, months, (r) => r.total_minor);
-  const done = completed(values);
-  const average = mean(done);
+  const average = mean(completed(values));
   const series: Series[] = [
     { key: "total", label: account?.name ?? "Total", color: account?.kind === "income" ? COLORS.income : COLORS.spent, values },
     { key: "avg", label: "Average (complete months)", color: COLORS.net, values: months.map(() => average), kind: "line", dashed: true },
@@ -55,60 +60,50 @@ export function CategoryPage({ me }: { me: Me }) {
   const parts = (breakdown.data ?? []).filter((r) => r.currency === currency);
   const biggest = Math.max(...parts.map((r) => r.total_minor), 1);
 
-  if (accounts.isSuccess && !account) return <p className="error">That category does not exist. <Link to="/accounts">Back to accounts</Link></p>;
+  if (accounts.isSuccess && !account) return <Box color="text-status-error">That category does not exist. <RLink to="/accounts">Back to accounts</RLink></Box>;
 
   return (
-    <>
-      <p>{parent ? <Link to={`/categories/${parent.id}`}>← {parent.full_path}</Link> : <Link to="/trends">← Trends</Link>}</p>
-      <div className="row between">
-        <h1>{account?.full_path ?? "Category"}</h1>
-        <div className="row">
-          {currencies.length > 1 && (
-            <select value={currency} onChange={(e) => setChosen(e.target.value)} aria-label="Currency">{currencies.map((c) => <option key={c}>{c}</option>)}</select>
-          )}
-          <div className="seg" role="tablist">
-            {WINDOWS.map((w) => <button key={w} type="button" className={n === w ? "on" : ""} onClick={() => setN(w)}>{w} months</button>)}
-          </div>
-        </div>
-      </div>
-      <p className="muted">Includes everything in its sub-categories. Figures are in {currency}.</p>
+    <SpaceBetween size="l">
+      <Box>{parent ? <RLink to={`/categories/${parent.id}`}>← {parent.full_path}</RLink> : <RLink to="/trends">← Trends</RLink>}</Box>
+      <Header variant="h1" description={`Includes everything in its sub-categories. Figures are in ${currency}.`}
+        actions={<TrendControls currencies={currencies} currency={currency} onCurrency={setChosen} n={n} onN={setN} />}>
+        {account?.full_path ?? "Category"}
+      </Header>
+      <ErrorAlert error={trend.error ?? breakdown.error ?? summary.error} />
 
-      <section className="card">
-        <div className="row stats">
-          <div><span className="muted">This month so far</span><div className="big">{fmt(values[values.length - 1] ?? 0, currency)}</div></div>
-          <div><span className="muted">Average per month</span><div className="big">{fmt(average, currency)}</div></div>
-          <div><span className="muted">Highest month</span><div className="big">{fmt(values[peak] ?? 0, currency)} <span className="muted small">{values[peak] ? monthLabel(months[peak]) : ""}</span></div></div>
-          <div><span className="muted">{denominator > 0 ? `Share of ${account?.kind === "income" ? "income" : "spending"}` : `Last ${n} months`}</span>
-            <div className="big">{denominator > 0 ? `${Math.round((total / denominator) * 100)}%` : fmt(total, currency)}</div></div>
-        </div>
-      </section>
+      <Container>
+        <ColumnLayout columns={4} variant="text-grid">
+          <Stat label="This month so far">{fmt(values[values.length - 1] ?? 0, currency)}</Stat>
+          <Stat label="Average per month">{fmt(average, currency)}</Stat>
+          <Stat label={`Highest month${values[peak] ? ` (${monthLabel(months[peak])})` : ""}`}>{fmt(values[peak] ?? 0, currency)}</Stat>
+          <Stat label={denominator > 0 ? `Share of ${account?.kind === "income" ? "income" : "spending"}` : `Last ${n} months`}>
+            {denominator > 0 ? `${Math.round((total / denominator) * 100)}%` : fmt(total, currency)}
+          </Stat>
+        </ColumnLayout>
+      </Container>
 
-      <section className="card">
-        <h2>Month by month</h2>
+      <Container header={<Header variant="h2">Month by month</Header>}>
         <MonthChart months={months} series={series} currency={currency} ariaLabel={`${account?.full_path ?? "Category"} per month`} />
-      </section>
+      </Container>
 
       {parts.length > 1 && (
-        <section className="card">
-          <h2>What it is made of (last {n} months)</h2>
-          {parts.map((r) => {
-            const child = idOf(r.child_path);
-            const label = r.child_path === account?.full_path ? "(booked directly here)" : r.child_path.slice((account?.full_path.length ?? 0) + 1);
-            return (
-              <div className="barrow" key={r.child_path}>
-                <span className="barlabel">{child && child !== id ? <Link to={`/categories/${child}`}>{label}</Link> : label}</span>
-                <span className="bar"><span style={{ width: `${Math.max(2, (Math.max(r.total_minor, 0) / biggest) * 100)}%` }} /></span>
-                <span className="num">{fmt(r.total_minor, currency)}</span>
-              </div>
-            );
-          })}
-        </section>
+        <Container header={<Header variant="h2">What it is made of (last {n} months)</Header>}>
+          <SpaceBetween size="s">
+            {parts.map((r) => {
+              const child = idOf(r.child_path);
+              const label = r.child_path === account?.full_path ? "(booked directly here)" : r.child_path.slice((account?.full_path.length ?? 0) + 1);
+              return (
+                <ProgressBar key={r.child_path} value={Math.max(0, (r.total_minor / biggest) * 100)} variant="standalone" additionalInfo={fmt(r.total_minor, currency)}
+                  label={child && child !== id ? <RLink to={`/categories/${child}`}>{label}</RLink> : label} />
+              );
+            })}
+          </SpaceBetween>
+        </Container>
       )}
 
-      <section className="card">
-        <div className="row between"><h2>Latest transactions</h2><Link to={`/transactions?account=${id}`}>All transactions →</Link></div>
-        {txs.data && txs.data.length > 0 ? <TxList rows={txs.data} /> : <p className="muted">No transactions in this category.</p>}
-      </section>
-    </>
+      <Container header={<Header variant="h2" actions={<RLink to={`/transactions?account=${id}`}>All transactions</RLink>}>Latest transactions</Header>}>
+        {txs.data && txs.data.length > 0 ? <TxList rows={txs.data} /> : <Box color="text-body-secondary">No transactions in this category.</Box>}
+      </Container>
+    </SpaceBetween>
   );
 }

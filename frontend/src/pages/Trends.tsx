@@ -1,15 +1,22 @@
+import Box from "@cloudscape-design/components/box";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Container from "@cloudscape-design/components/container";
+import Header from "@cloudscape-design/components/header";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import StatusIndicator from "@cloudscape-design/components/status-indicator";
+import Table from "@cloudscape-design/components/table";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { get, qs } from "../api/client";
 import { useAccounts } from "../api/queries";
 import type { CategoryMonthlyRow, Me, MonthlyRow, NetWorthRow } from "../api/types";
+import { ErrorAlert, RLink, Stat } from "../components/common";
 import { MonthChart } from "../components/MonthChart";
+import { TrendControls } from "../components/TrendControls";
 import { fmt } from "../lib/money";
 import { lastMonths, monthEnd, monthStart } from "../lib/months";
 import { COLORS, PALETTE, completed, incomeSpentSeries, mean, pickCurrency, seriesFor, sum, type Series } from "../lib/trends";
 
-const WINDOWS = [6, 12, 24];
 const shortCategory = (c: string) => c.replace(/^Expenses:?/, "") || "Expenses";
 
 export function TrendsPage({ me }: { me: Me }) {
@@ -63,63 +70,46 @@ export function TrendsPage({ me }: { me: Me }) {
   const loading = summary.isPending || worth.isPending;
 
   return (
-    <>
-      <div className="row between">
-        <h1>Trends</h1>
-        <div className="row">
-          {currencies.length > 1 && (
-            <select value={currency} onChange={(e) => setChosen(e.target.value)} aria-label="Currency">
-              {currencies.map((c) => <option key={c}>{c}</option>)}
-            </select>
-          )}
-          <div className="seg" role="tablist">
-            {WINDOWS.map((w) => <button key={w} type="button" className={n === w ? "on" : ""} onClick={() => setN(w)}>{w} months</button>)}
-          </div>
-        </div>
-      </div>
-      <p className="muted">How your money has been moving. Averages use complete months only; the current month is still running. Figures are in {currency}.</p>
-      {loading && <p className="muted">Loading…</p>}
+    <SpaceBetween size="l">
+      <Header variant="h1" description={`How your money has been moving. Averages use complete months only; the current month is still running. Figures are in ${currency}.`}
+        actions={<TrendControls currencies={currencies} currency={currency} onCurrency={setChosen} n={n} onN={setN} />}>Trends</Header>
+      {loading && <StatusIndicator type="loading">Loading</StatusIndicator>}
+      <ErrorAlert error={summary.error ?? worth.error ?? cats.error} />
 
-      <section className="card">
-        <div className="row stats">
-          <div><span className="muted">Income per month</span><div className="big pos">{fmt(mean(incomeDone), currency)}</div></div>
-          <div><span className="muted">Spent per month</span><div className="big">{fmt(mean(spentDone), currency)}</div></div>
-          <div><span className="muted">Saved</span><div className={`big ${rate !== null && rate < 0 ? "neg" : "pos"}`}>{rate === null ? "—" : `${Math.round(rate * 100)}%`}</div></div>
-          <div><span className="muted">Net worth change</span><div className={`big ${netChange < 0 ? "neg" : "pos"}`}>{fmt(netChange, currency)}</div></div>
-        </div>
-      </section>
+      <Container>
+        <ColumnLayout columns={4} variant="text-grid">
+          <Stat label="Income per month" tone="good">{fmt(mean(incomeDone), currency)}</Stat>
+          <Stat label="Spent per month">{fmt(mean(spentDone), currency)}</Stat>
+          <Stat label="Saved" tone={rate !== null && rate < 0 ? "bad" : "good"}>{rate === null ? "—" : `${Math.round(rate * 100)}%`}</Stat>
+          <Stat label="Net worth change" tone={netChange < 0 ? "bad" : "good"}>{fmt(netChange, currency)}</Stat>
+        </ColumnLayout>
+      </Container>
 
-      <section className="card">
-        <h2>Income and spending</h2>
+      <Container header={<Header variant="h2">Income and spending</Header>}>
         <MonthChart months={months} series={incomeSpentSeries(summary.data, months, currency)} currency={currency} ariaLabel="Income, spending and net per month" />
-      </section>
+      </Container>
 
-      <section className="card">
-        <h2>Net worth at the end of each month</h2>
-        <p className="muted small">Everything you own minus everything you owe, from your accounts.</p>
+      <Container header={<Header variant="h2" description="Everything you own minus everything you owe, from your accounts.">Net worth at the end of each month</Header>}>
         <MonthChart months={months} series={worthSeries} currency={currency} ariaLabel="Assets, debts and net worth per month" />
-      </section>
+      </Container>
 
-      <section className="card">
-        <h2>Where the spending goes</h2>
-        <MonthChart months={months} series={catSeries} currency={currency} stacked ariaLabel="Spending per category and month" />
-        <table>
-          <thead><tr><th>Category</th><th className="num">Total</th><th className="num">Share</th><th className="num">Per month</th></tr></thead>
-          <tbody>
-            {ranked.map(([c, v]) => {
-              const id = idOf(c);
-              return (
-                <tr key={c}>
-                  <td>{id ? <Link to={`/categories/${id}`}>{shortCategory(c)}</Link> : shortCategory(c)}</td>
-                  <td className="num">{fmt(v, currency)}</td>
-                  <td className="num">{totalSpent > 0 ? `${Math.round((v / totalSpent) * 100)}%` : ""}</td>
-                  <td className="num">{fmt(perMonth(c), currency)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </section>
-    </>
+      <Container header={<Header variant="h2">Where the spending goes</Header>}>
+        <SpaceBetween size="l">
+          <MonthChart months={months} series={catSeries} currency={currency} stacked ariaLabel="Spending per category and month" />
+          <Table
+            variant="embedded"
+            items={ranked}
+            trackBy={(r) => r[0]}
+            empty={<Box textAlign="center" color="text-body-secondary">No spending in this period.</Box>}
+            columnDefinitions={[
+              { id: "cat", header: "Category", cell: ([c]) => { const id = idOf(c); return id ? <RLink to={`/categories/${id}`}>{shortCategory(c)}</RLink> : shortCategory(c); } },
+              { id: "total", header: "Total", cell: ([, v]) => <span className="num">{fmt(v, currency)}</span> },
+              { id: "share", header: "Share", cell: ([, v]) => <span className="num">{totalSpent > 0 ? `${Math.round((v / totalSpent) * 100)}%` : ""}</span> },
+              { id: "pm", header: "Per month", cell: ([c]) => <span className="num">{fmt(perMonth(c), currency)}</span> },
+            ]}
+          />
+        </SpaceBetween>
+      </Container>
+    </SpaceBetween>
   );
 }

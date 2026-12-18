@@ -1,6 +1,6 @@
 //! QIF: one record per block, a one-letter code per line, records end with '^'.
 use super::{amount::{self, Decimal}, collapse_ws, ParseOptions, Parsed, RawRow};
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use life_core::AppError;
 
 #[derive(Default)]
@@ -18,7 +18,7 @@ fn qif_date(raw: &str, format: Option<&str>) -> Option<NaiveDate> {
     let s = raw.trim().replace('\'', "/20").replace(' ', "");
     match format {
         Some(f) => NaiveDate::parse_from_str(&s, f).ok(),
-        None => ["%d/%m/%Y", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%y"].iter().find_map(|f| NaiveDate::parse_from_str(&s, f).ok()),
+        None => ["%d/%m/%Y", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%y"].iter().find_map(|f| NaiveDate::parse_from_str(&s, f).ok().filter(|d| d.year() >= 1900)),
     }
 }
 

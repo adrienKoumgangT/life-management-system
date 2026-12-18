@@ -1,14 +1,31 @@
+import Badge from "@cloudscape-design/components/badge";
+import Box from "@cloudscape-design/components/box";
+import Button from "@cloudscape-design/components/button";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import Container from "@cloudscape-design/components/container";
+import ExpandableSection from "@cloudscape-design/components/expandable-section";
+import FileUpload from "@cloudscape-design/components/file-upload";
+import Form from "@cloudscape-design/components/form";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { DataTable } from "../components/DataTable";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { get, post } from "../api/client";
 import { useAccounts } from "../api/queries";
 import type { ImportBatch, Me } from "../api/types";
+import { ErrorAlert, Pick, RLink } from "../components/common";
 import { postable } from "../lib/accounts";
-import { explain } from "../lib/errors";
 import { uploadFile } from "../lib/upload";
 
-const STATUS: Record<ImportBatch["status"], string> = { review: "In review", committed: "Committed", rolled_back: "Rolled back", discarded: "Discarded" };
+const STATUS: Record<ImportBatch["status"], { label: string; color: "blue" | "green" | "grey" | "red" }> = {
+  review: { label: "In review", color: "blue" }, committed: { label: "Committed", color: "green" },
+  rolled_back: { label: "Rolled back", color: "red" }, discarded: { label: "Discarded", color: "grey" },
+};
 
 function formatOf(file: File): string {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
@@ -21,11 +38,12 @@ export function ImportPage({ me }: { me: Me }) {
   const batches = useQuery({ queryKey: ["imports"], queryFn: () => get<ImportBatch[]>("/finance/imports") });
   const canRun = me.permissions.includes("finance:import:run");
   const [accountId, setAccountId] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [delimiter, setDelimiter] = useState("");
   const [decimal, setDecimal] = useState("auto");
   const [dateFormat, setDateFormat] = useState("");
   const [invert, setInvert] = useState(false);
+  const file = files[0] ?? null;
 
   const start = useMutation({
     mutationFn: async () => {
@@ -34,79 +52,77 @@ export function ImportPage({ me }: { me: Me }) {
       const options: Record<string, unknown> = {};
       if (delimiter) options.delimiter = delimiter[0];
       if (decimal !== "auto") options.decimal = decimal;
-      if (dateFormat) options.date_format = dateFormat;
+      if (dateFormat.trim()) options.date_format = dateFormat.trim();
       if (invert) options.invert_sign = true;
       return post<{ id: string }>("/finance/imports", { file_id: fileId, account_id: accountId, format: formatOf(file), options });
     },
     onSuccess: (r) => nav(`/import/${r.id}`),
   });
-  const submit = (e: FormEvent) => { e.preventDefault(); start.mutate(); };
   const statementAccounts = (accounts.data ?? []).filter((a) => postable(a) && (a.kind === "asset" || a.kind === "liability"));
 
   return (
-    <>
-      <div className="row between">
-        <h1>Import</h1>
-        <Link to="/rules">Categorisation rules →</Link>
-      </div>
-      <p className="muted">Bring in a bank statement (CSV, OFX or QIF). Nothing is written to your ledger until you have reviewed it and pressed Commit.</p>
+    <SpaceBetween size="l">
+      <Header variant="h1" description="Bring in a bank statement (CSV, OFX or QIF). Nothing is written to your ledger until you have reviewed it and pressed Commit."
+        actions={<RLink to="/rules">Categorisation rules</RLink>}>Import statements</Header>
 
       {canRun && (
-        <form className="card" onSubmit={submit}>
-          <h2>New import</h2>
-          <div className="row">
-            <label className="grow">Account the statement belongs to
-              <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                <option value="">Choose…</option>
-                {statementAccounts.map((a) => <option key={a.id} value={a.id}>{a.full_path}</option>)}
-              </select>
-            </label>
-            <label className="grow">File
-              <input type="file" accept=".csv,.ofx,.qfx,.qif,.txt" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            </label>
-            <button disabled={!file || !accountId || start.isPending}>{start.isPending ? "Reading…" : "Read statement"}</button>
-          </div>
-          <details>
-            <summary>File settings (only needed if the preview looks wrong)</summary>
-            <div className="row">
-              <label>Delimiter<input value={delimiter} maxLength={1} placeholder="auto" onChange={(e) => setDelimiter(e.target.value)} style={{ width: "5rem" }} /></label>
-              <label>Decimal separator
-                <select value={decimal} onChange={(e) => setDecimal(e.target.value)}>
-                  <option value="auto">Detect</option><option value="dot">Dot (1,234.56)</option><option value="comma">Comma (1.234,56)</option>
-                </select>
-              </label>
-              <label>Date format<input value={dateFormat} placeholder="%d.%m.%Y" onChange={(e) => setDateFormat(e.target.value)} style={{ width: "9rem" }} /></label>
-              <label className="check"><input type="checkbox" checked={invert} onChange={(e) => setInvert(e.target.checked)} />Flip signs</label>
-            </div>
-            <p className="muted small">Columns are found by name (data_operazione, data_valuta, descrizione, addebiti, accrediti, or date, description, amount…). Statements with separate debit and credit columns, like the Intesa Sanpaolo export, work as they are.</p>
-          </details>
-          {start.error && <p className="error">{explain(start.error)}</p>}
+        <form onSubmit={(e) => { e.preventDefault(); if (file && accountId) start.mutate(); }}>
+          <Container header={<Header variant="h2">New import</Header>}>
+            <Form actions={<Button variant="primary" formAction="submit" disabled={!file || !accountId} loading={start.isPending}>{start.isPending ? "Reading…" : "Read statement"}</Button>}>
+              <SpaceBetween size="m">
+                <FormField label="Account the statement belongs to">
+                  <Pick value={accountId} onChange={setAccountId} options={statementAccounts.map((a) => ({ value: a.id, label: a.full_path }))} />
+                </FormField>
+                <FormField label="Statement file">
+                  <FileUpload
+                    value={files}
+                    onChange={(e) => setFiles(e.detail.value.slice(0, 1))}
+                    accept=".csv,.ofx,.qfx,.qif,.txt"
+                    i18nStrings={{ uploadButtonText: () => "Choose file", dropzoneText: () => "Drop the statement here", removeFileAriaLabel: (i) => `Remove file ${i + 1}`, limitShowFewer: "Show fewer", limitShowMore: "Show more", errorIconAriaLabel: "Error" }}
+                  />
+                </FormField>
+                <ExpandableSection headerText="File settings (only needed if the preview looks wrong)">
+                  <SpaceBetween size="m">
+                    <ColumnLayout columns={4}>
+                      <FormField label="Delimiter"><Input value={delimiter} placeholder="auto" onChange={(e) => setDelimiter(e.detail.value.slice(0, 1))} /></FormField>
+                      <FormField label="Decimal separator">
+                        <Pick value={decimal} onChange={setDecimal} options={[{ value: "auto", label: "Detect" }, { value: "dot", label: "Dot (1,234.56)" }, { value: "comma", label: "Comma (1.234,56)" }]} />
+                      </FormField>
+                      <FormField label="Date format"><Input value={dateFormat} placeholder="%d.%m.%Y" onChange={(e) => setDateFormat(e.detail.value)} /></FormField>
+                      <FormField label="Signs"><Checkbox checked={invert} onChange={(e) => setInvert(e.detail.checked)}>Flip signs</Checkbox></FormField>
+                    </ColumnLayout>
+                    <Box color="text-body-secondary" fontSize="body-s">Columns are found by name (data_operazione, data_valuta, descrizione, addebiti, accrediti, or date, description, amount…). Statements with separate debit and credit columns, like the Intesa Sanpaolo export, work as they are.</Box>
+                  </SpaceBetween>
+                </ExpandableSection>
+                <ErrorAlert error={start.error} />
+              </SpaceBetween>
+            </Form>
+          </Container>
         </form>
       )}
 
-      <section className="card">
-        <h2>Imports</h2>
-        <table>
-          <thead><tr><th>When</th><th>File</th><th>Account</th><th>Status</th><th>Rows</th><th /></tr></thead>
-          <tbody>
-            {batches.data?.map((b) => (
-              <tr key={b.id}>
-                <td className="nowrap muted">{new Date(b.created_at).toLocaleString()}</td>
-                <td>{b.filename ?? "(file)"} <span className="tag">{b.format}</span></td>
-                <td className="small muted">{b.account_path}</td>
-                <td>{STATUS[b.status]}</td>
-                <td className="small">
-                  {b.status === "committed"
-                    ? `${b.created_tx} created, ${b.link_count} linked`
-                    : `${b.row_count - b.exact_count - b.possible_count} new, ${b.possible_count} matches, ${b.exact_count} duplicates`}
-                </td>
-                <td className="end"><Link to={`/import/${b.id}`}>{b.status === "review" ? "Review" : "Open"}</Link></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {batches.data?.length === 0 && <p className="muted">Nothing imported yet.</p>}
-      </section>
-    </>
+      <ErrorAlert error={batches.error} />
+      <DataTable
+        id="imports"
+        title="Imports"
+        loading={batches.isPending}
+        items={batches.data ?? []}
+        trackBy="id"
+        searchText={(b) => `${b.filename ?? ""} ${b.account_path} ${STATUS[b.status].label} ${b.format}`}
+        searchPlaceholder="Find an import"
+        defaultSort={{ columnId: "when", descending: true }}
+        emptyText="Nothing imported yet."
+        columnDefinitions={[
+          { id: "when", header: "When", sortingField: "created_at", cell: (b) => new Date(b.created_at).toLocaleString() },
+          { id: "file", header: "File", sortingField: "filename", cell: (b) => <span>{b.filename ?? "(file)"} <Badge>{b.format}</Badge></span> },
+          { id: "acc", header: "Account", sortingField: "account_path", cell: (b) => b.account_path },
+          { id: "status", header: "Status", sortingField: "status", cell: (b) => <Badge color={STATUS[b.status].color}>{STATUS[b.status].label}</Badge> },
+          { id: "rows", header: "Rows", cell: (b) => b.status === "committed"
+            ? `${b.created_tx} created, ${b.link_count} linked`
+            : `${b.row_count - b.exact_count - b.possible_count} new, ${b.possible_count} matches, ${b.exact_count} duplicates` },
+          { id: "act", header: "", cell: (b) => <RLink to={`/import/${b.id}`}>{b.status === "review" ? "Review" : "Open"}</RLink> },
+        ]}
+      />
+    </SpaceBetween>
   );
 }

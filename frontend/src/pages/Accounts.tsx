@@ -1,11 +1,22 @@
+import Box from "@cloudscape-design/components/box";
+import Badge from "@cloudscape-design/components/badge";
+import Button from "@cloudscape-design/components/button";
+import Checkbox from "@cloudscape-design/components/checkbox";
+import Container from "@cloudscape-design/components/container";
+import Form from "@cloudscape-design/components/form";
+import FormField from "@cloudscape-design/components/form-field";
+import Header from "@cloudscape-design/components/header";
+import Input from "@cloudscape-design/components/input";
+import SpaceBetween from "@cloudscape-design/components/space-between";
+import { DataTable } from "../components/DataTable";
+import ColumnLayout from "@cloudscape-design/components/column-layout";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
 import { post } from "../api/client";
 import { useAccounts, useBalances } from "../api/queries";
 import { type Kind, type Me } from "../api/types";
+import { ErrorAlert, Pick, RLink, Stat } from "../components/common";
 import { KIND_LABEL, balancesOf, natural, withDepth } from "../lib/accounts";
-import { explain } from "../lib/errors";
 import { fmt } from "../lib/money";
 
 const ROOT_KINDS: Kind[] = ["asset", "liability", "income", "expense", "equity"];
@@ -22,19 +33,26 @@ export function AccountsPage({ me }: { me: Me }) {
   const [kind, setKind] = useState<Kind>("asset");
   const [currency, setCurrency] = useState("");
   const [placeholder, setPlaceholder] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const seed = useMutation({ mutationFn: () => post("/finance/accounts/seed-defaults"), onSuccess: refresh });
   const create = useMutation({
     mutationFn: () => post("/finance/accounts", {
-      parent_id: parentId || undefined, name, kind: parentId ? undefined : kind,
+      parent_id: parentId || undefined, name: name.trim(), kind: parentId ? undefined : kind,
       currency: currency || undefined, is_placeholder: placeholder,
     }),
     onSuccess: () => { setName(""); setCurrency(""); setPlaceholder(false); refresh(); },
   });
-  const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };
+  const submit = () => {
+    setLocalError(null);
+    if (!name.trim()) return;
+    if (currency && !/^[A-Z]{3}$/.test(currency)) return setLocalError("A currency is three letters, such as EUR or USD.");
+    create.mutate();
+  };
 
   const list = accounts.data ?? [];
   const bal = balances.data ?? [];
+  const rows = withDepth(list);
 
   // Net worth per currency: assets minus liabilities, using the root accounts' rolled-up totals.
   const worth = new Map<string, number>();
@@ -43,76 +61,76 @@ export function AccountsPage({ me }: { me: Me }) {
   }
 
   return (
-    <>
-      <h1>Accounts</h1>
-      <p className="muted">A tree of places money can be: what you own, what you owe, where it comes from and where it goes.</p>
+    <SpaceBetween size="l">
+      <Header variant="h1" description="A tree of places money can be: what you own, what you owe, where it comes from and where it goes.">Accounts</Header>
+      <ErrorAlert error={accounts.error ?? balances.error} />
 
       {worth.size > 0 && (
-        <section className="card">
-          <h2>Net worth</h2>
-          {[...worth].map(([cur, v]) => <p key={cur} className="big">{fmt(v, cur)}</p>)}
-          <p className="muted">Assets minus liabilities, per currency. No conversion between currencies.</p>
-        </section>
+        <Container header={<Header variant="h2" description="Assets minus liabilities, per currency. No conversion between currencies.">Net worth</Header>}>
+          <ColumnLayout columns={Math.min(worth.size, 4)}>
+            {[...worth].map(([cur, v]) => <Stat key={cur} label={cur} tone={v < 0 ? "bad" : undefined}>{fmt(v, cur)}</Stat>)}
+          </ColumnLayout>
+        </Container>
       )}
 
-      {list.length === 0 && !accounts.isPending && (
-        <section className="card">
-          <h2>Start with a chart of accounts</h2>
-          <p className="muted">Creates a small starter tree (bank, cash, card, income, common expense categories). You can rename or add to it afterwards.</p>
-          {canWrite && <button onClick={() => seed.mutate()} disabled={seed.isPending}>Create starter accounts</button>}
-          {seed.error && <p className="error">{explain(seed.error)}</p>}
-        </section>
+      {list.length === 0 && accounts.isSuccess && (
+        <Container header={<Header variant="h2">Start with a chart of accounts</Header>}>
+          <SpaceBetween size="s">
+            <Box color="text-body-secondary">Creates a small starter tree (bank, cash, card, income, common expense categories). You can rename or add to it afterwards.</Box>
+            {canWrite && <div><Button variant="primary" onClick={() => seed.mutate()} loading={seed.isPending}>Create starter accounts</Button></div>}
+            <ErrorAlert error={seed.error} />
+          </SpaceBetween>
+        </Container>
       )}
 
-      <section className="card">
-        <table>
-          <thead><tr><th>Account</th><th>Type</th><th className="num">Balance</th><th /></tr></thead>
-          <tbody>
-            {withDepth(list).map(({ account: a, depth }) => (
-              <tr key={a.id} className={a.closed_on ? "dim" : undefined}>
-                <td style={{ paddingLeft: `${0.5 + depth * 1.25}rem` }}>
-                  {a.is_placeholder ? <strong>{a.name}</strong> : <Link to={`/accounts/${a.id}`}>{a.name}</Link>}
-                  {a.currency && <span className="tag">{a.currency}</span>}
-                  {a.closed_on && <span className="tag">closed</span>}
-                </td>
-                <td className="muted">{KIND_LABEL[a.kind]}</td>
-                <td className="num">
-                  {balancesOf(a.id, bal).map((b) => (
-                    <div key={b.currency}>{fmt(natural(a.kind, b.total_minor), b.currency)}</div>
-                  ))}
-                </td>
-                <td className="end small">{(a.kind === "expense" || a.kind === "income") && <Link to={`/categories/${a.id}`}>Trend</Link>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <DataTable
+        id="accounts"
+        title="All accounts"
+        paginate={false}
+        loading={accounts.isPending}
+        items={rows}
+        trackBy={(r) => r.account.id}
+        emptyText="No accounts yet"
+        columnDefinitions={[
+          { id: "name", header: "Account", cell: ({ account: a, depth }) => (
+            <span style={{ paddingInlineStart: `${depth * 1.5}rem`, opacity: a.closed_on ? 0.6 : 1 }}>
+              {a.is_placeholder ? <strong>{a.name}</strong> : <RLink to={`/accounts/${a.id}`}>{a.name}</RLink>}
+              {a.currency && <> <Badge>{a.currency}</Badge></>}
+              {a.closed_on && <> <Badge color="grey">closed</Badge></>}
+            </span>
+          ) },
+          { id: "type", header: "Type", cell: ({ account: a }) => KIND_LABEL[a.kind] },
+          { id: "balance", header: "Balance", cell: ({ account: a }) => (
+            <div className="num">{balancesOf(a.id, bal).map((b) => <div key={b.currency}>{fmt(natural(a.kind, b.total_minor), b.currency)}</div>)}</div>
+          ) },
+          { id: "trend", header: "", cell: ({ account: a }) => (a.kind === "expense" || a.kind === "income") && <RLink to={`/categories/${a.id}`}>Trend</RLink> },
+        ]}
+      />
 
       {canWrite && (
-        <form className="card" onSubmit={submit}>
-          <h2>Add an account</h2>
-          <div className="row">
-            <label>Inside
-              <select value={parentId} onChange={(e) => setParentId(e.target.value)}>
-                <option value="">(top level)</option>
-                {list.map((a) => <option key={a.id} value={a.id}>{a.full_path}</option>)}
-              </select>
-            </label>
-            {!parentId && (
-              <label>Type
-                <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-                  {ROOT_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-                </select>
-              </label>
-            )}
-            <label className="grow">Name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
-            <label>Currency<input value={currency} maxLength={3} placeholder="any" onChange={(e) => setCurrency(e.target.value.toUpperCase())} style={{ width: "5rem" }} /></label>
-            <label className="check"><input type="checkbox" checked={placeholder} onChange={(e) => setPlaceholder(e.target.checked)} />Group only</label>
-            <button disabled={!name || create.isPending}>Add</button>
-          </div>
-          {create.error && <p className="error">{explain(create.error)}</p>}
+        <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <Container header={<Header variant="h2">Add an account</Header>}>
+            <Form actions={<Button variant="primary" formAction="submit" disabled={!name.trim()} loading={create.isPending}>Add account</Button>}>
+              <SpaceBetween size="m">
+                <ColumnLayout columns={3}>
+                  <FormField label="Inside">
+                    <Pick value={parentId} onChange={setParentId} empty="(top level)" options={list.map((a) => ({ value: a.id, label: a.full_path }))} />
+                  </FormField>
+                  {!parentId && (
+                    <FormField label="Type"><Pick value={kind} onChange={(v) => setKind(v as Kind)} options={ROOT_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} /></FormField>
+                  )}
+                  <FormField label="Name"><Input value={name} onChange={(e) => setName(e.detail.value)} /></FormField>
+                  <FormField label="Currency" description="Leave empty to allow any.">
+                    <Input value={currency} placeholder="any" onChange={(e) => setCurrency(e.detail.value.toUpperCase().slice(0, 3))} />
+                  </FormField>
+                </ColumnLayout>
+                <Checkbox checked={placeholder} onChange={(e) => setPlaceholder(e.detail.checked)} description="A group cannot hold transactions itself.">Group only</Checkbox>
+                <ErrorAlert error={localError ?? create.error} />
+              </SpaceBetween>
+            </Form>
+          </Container>
         </form>
       )}
-    </>
+    </SpaceBetween>
   );
 }

@@ -1,0 +1,10 @@
+# Build outputs and dependencies are rebuilt inside the image; sending them makes every build upload gigabytes.
+**/target
+**/node_modules
+**/dist
+**/.idea
+**/.DS_Store
+.git
+.env
+arcane
+docs

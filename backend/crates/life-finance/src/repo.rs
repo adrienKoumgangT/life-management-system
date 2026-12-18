@@ -164,7 +164,8 @@ pub struct TransactionInput {
     pub status: Option<String>,
     pub notes: Option<String>,
     pub postings: Vec<PostingInput>,
-    pub tags: Vec<String>,
+    /// `None` leaves the existing tags alone on update; `Some(vec![])` clears them.
+    pub tags: Option<Vec<String>>,
 }
 
 pub async fn transaction_create(db: &Db, ws: Uuid, user: Uuid, t: &TransactionInput, idempotency_key: Option<&str>, ctx: Value) -> Result<Uuid> {

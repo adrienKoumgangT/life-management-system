@@ -31,7 +31,7 @@ pub fn parse(text: &str, currency: &str, opts: &ParseOptions) -> Result<Parsed, 
             out.warn(format!("transaction {n}: unreadable DTPOSTED"));
             continue;
         };
-        let Some(mut amount_minor) = tags.get("TRNAMT").and_then(|s| amount::parse_amount(s, Decimal::Auto, digits)).filter(|a| *a != 0) else {
+        let Some(mut amount_minor) = tags.get("TRNAMT").and_then(|s| amount::parse_amount(s, Decimal::Dot, digits)).filter(|a| *a != 0) else {
             out.warn(format!("transaction {n}: unreadable or zero TRNAMT"));
             continue;
         };
