@@ -19,14 +19,16 @@ import { ErrorAlert, Pick } from "./common";
 
 type Mode = "expense" | "income" | "transfer" | "custom";
 interface Line { account_id: string; amount: string; memo: string; currency: string }
-interface Props { me: Me; accounts: Account[]; payees: Payee[]; contacts: Contact[]; tx?: Tx; onClose: () => void; onSaved: () => void }
+/** Values read from a receipt, to pre-fill a new expense. */
+export interface Prefill { date?: string | null; description?: string | null; amountMinor?: number | null; currency?: string | null; categoryId?: string | null; notes?: string | null }
+interface Props { me: Me; accounts: Account[]; payees: Payee[]; contacts: Contact[]; tx?: Tx; prefill?: Prefill; /** Attach this uploaded file to the new transaction. */ attachFileId?: string; onClose: () => void; onSaved: () => void }
 interface PostingBody { account_id: string; amount_minor: number; currency: string; memo?: string }
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const newKey = () => (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const blankLine = (): Line => ({ account_id: "", amount: "", memo: "", currency: "" });
 
-export function TransactionForm({ me, accounts, payees, contacts, tx, onClose, onSaved }: Props) {
+export function TransactionForm({ me, accounts, payees, contacts, tx, prefill, attachFileId, onClose, onSaved }: Props) {
   const base = me.workspaces.find((w) => w.id === me.current_workspace_id)?.base_currency ?? "EUR";
   const byId = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const used = new Set(tx?.postings.map((p) => p.account_id));
@@ -37,16 +39,16 @@ export function TransactionForm({ me, accounts, payees, contacts, tx, onClose, o
   const curOf = (id: string) => byId.get(id)?.currency ?? base;
 
   const [mode, setMode] = useState<Mode>(tx ? "custom" : "expense");
-  const [date, setDate] = useState(tx?.booking_date ?? today());
-  const [description, setDescription] = useState(tx?.description ?? "");
+  const [date, setDate] = useState(tx?.booking_date ?? prefill?.date ?? today());
+  const [description, setDescription] = useState(tx?.description ?? prefill?.description ?? "");
   const [payeeId, setPayeeId] = useState(tx?.payee_id ?? "");
   const [contactId, setContactId] = useState(tx?.contact_id ?? "");
   const [status, setStatus] = useState(tx?.status === "void" ? "cleared" : tx?.status ?? "cleared");
   const [tagsText, setTagsText] = useState(tx?.tags.join(" ") ?? "");
-  const [notes, setNotes] = useState(tx?.notes ?? "");
-  const [amount, setAmount] = useState("");
+  const [notes, setNotes] = useState(tx?.notes ?? prefill?.notes ?? "");
+  const [amount, setAmount] = useState(prefill?.amountMinor ? toInput(prefill.amountMinor, prefill.currency ?? base) : "");
   const [fromId, setFromId] = useState("");
-  const [toId, setToId] = useState("");
+  const [toId, setToId] = useState(prefill?.categoryId && expenses.some((a) => a.id === prefill.categoryId) ? prefill.categoryId : "");
   const [lines, setLines] = useState<Line[]>(
     tx ? tx.postings.map((p) => ({ account_id: p.account_id, amount: toInput(p.amount_minor, p.currency), memo: p.memo ?? "", currency: p.currency })) : [blankLine(), blankLine()],
   );
@@ -110,7 +112,9 @@ export function TransactionForm({ me, accounts, payees, contacts, tx, onClose, o
       const sig = JSON.stringify(body);
       let key = keys.current.get(sig);
       if (!key) { key = newKey(); keys.current.set(sig, key); }
-      return post("/finance/transactions", body, { "Idempotency-Key": key });
+      const created = await post<{ id: string }>("/finance/transactions", body, { "Idempotency-Key": key });
+      if (attachFileId && created?.id) await post(`/finance/transactions/${created.id}/attachments`, { file_id: attachFileId, kind: "receipt" });
+      return created;
     },
     onSuccess: onSaved,
     onError: (e) => setError(explain(e)),

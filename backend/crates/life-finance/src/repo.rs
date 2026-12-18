@@ -319,3 +319,101 @@ pub struct ContactTrendRow {
 pub async fn report_contact_trend(db: &Db, ws: Uuid, contact_id: Uuid, from: Option<NaiveDate>, to: Option<NaiveDate>) -> Result<Vec<ContactTrendRow>> {
     db.function("api.report_contact_trend").arg(ws).arg(contact_id).arg(from).arg(to).rows().await
 }
+
+// Budgets ---------------------------------------------------------------------------------------------------
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct BudgetRow {
+    pub id: Uuid,
+    pub account_id: Option<Uuid>,
+    pub account_path: Option<String>,
+    pub tag: Option<String>,
+    pub currency: String,
+    pub amount_minor: i64,
+    pub rollover: bool,
+    pub starts_on: NaiveDate,
+    pub ends_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct BudgetStatusRow {
+    pub id: Uuid,
+    pub account_id: Option<Uuid>,
+    pub account_path: Option<String>,
+    pub tag: Option<String>,
+    pub currency: String,
+    pub month: NaiveDate,
+    pub amount_minor: i64,
+    pub rollover: bool,
+    /// What earlier months left over (negative: overspent); 0 without rollover.
+    pub carried_minor: i64,
+    pub spent_minor: i64,
+    /// amount + carried - spent
+    pub remaining_minor: i64,
+}
+
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct BudgetHistoryRow {
+    pub month: NaiveDate,
+    pub amount_minor: i64,
+    pub carried_minor: i64,
+    pub spent_minor: i64,
+}
+
+pub struct NewBudget<'a> {
+    pub account_id: Option<Uuid>,
+    pub tag: Option<&'a str>,
+    pub currency: &'a str,
+    pub amount_minor: i64,
+    pub rollover: bool,
+    pub starts_on: NaiveDate,
+    pub ends_on: Option<NaiveDate>,
+}
+
+pub async fn budget_create(db: &Db, ws: Uuid, b: &NewBudget<'_>, ctx: Value) -> Result<Uuid> {
+    db.function("api.budget_create")
+        .arg(ws).arg(b.account_id).arg(b.tag).arg(b.currency).arg(b.amount_minor).arg(b.rollover).arg(b.starts_on).arg(b.ends_on).arg(ctx)
+        .scalar().await
+}
+
+pub async fn budget_update(db: &Db, ws: Uuid, id: Uuid, amount_minor: i64, rollover: bool, ends_on: Option<NaiveDate>, ctx: Value) -> Result<()> {
+    db.procedure("api.budget_update").arg(ws).arg(id).arg(amount_minor).arg(rollover).arg(ends_on).arg(ctx).exec().await
+}
+
+pub async fn budget_archive(db: &Db, ws: Uuid, id: Uuid, ctx: Value) -> Result<()> {
+    db.procedure("api.budget_archive").arg(ws).arg(id).arg(ctx).exec().await
+}
+
+pub async fn budget_list(db: &Db, ws: Uuid) -> Result<Vec<BudgetRow>> {
+    db.function("api.budget_list").arg(ws).rows().await
+}
+
+pub async fn budget_status(db: &Db, ws: Uuid, month: NaiveDate) -> Result<Vec<BudgetStatusRow>> {
+    db.function("api.budget_status").arg(ws).arg(month).rows().await
+}
+
+pub async fn budget_history(db: &Db, ws: Uuid, id: Uuid, from: Option<NaiveDate>, to: NaiveDate) -> Result<Vec<BudgetHistoryRow>> {
+    db.function("api.budget_history").arg(ws).arg(id).arg(from).arg(to).rows().await
+}
+
+// Attachments (receipts and invoices) ------------------------------------------------------------------------
+#[derive(Debug, FromRow, Serialize, utoipa::ToSchema)]
+pub struct AttachmentRow {
+    pub file_id: Uuid,
+    pub kind: String,
+    pub original_name: Option<String>,
+    pub mime_type: String,
+    pub size_bytes: Option<i64>,
+    pub attached_at: DateTime<Utc>,
+}
+
+pub async fn attachment_list(db: &Db, ws: Uuid, tx: Uuid) -> Result<Vec<AttachmentRow>> {
+    db.function("api.transaction_file_list").arg(ws).arg(tx).rows().await
+}
+
+pub async fn attachment_add(db: &Db, ws: Uuid, tx: Uuid, file: Uuid, kind: &str, ctx: Value) -> Result<()> {
+    db.procedure("api.transaction_file_attach").arg(ws).arg(tx).arg(file).arg(kind).arg(ctx).exec().await
+}
+
+pub async fn attachment_remove(db: &Db, ws: Uuid, tx: Uuid, file: Uuid, ctx: Value) -> Result<()> {
+    db.procedure("api.transaction_file_detach").arg(ws).arg(tx).arg(file).arg(ctx).exec().await
+}

@@ -25,6 +25,13 @@ Files in `db/migrations`, applied in order by `make up` (the `migrate` job). **N
 | 0014 | Import routines: stage, review, commit, rollback |
 | 0015 | Trends: net worth, category series, person series |
 | 0016 | Review fixes (see below) |
+| 0017 | Budgets: `finance.budget`, `api.budget_*` routines (monthly amount per expense category or tag, optional rollover) |
+| 0018 | Attachments: `finance.transaction_file`, `api.transaction_file_*` (receipts and invoices linked to transactions; the bytes stay in object storage) |
+| 0019 | Projects: `projects` schema (project, task, project_transaction), `api.project_*` and `api.task_*`, `projects:project:read/write` permissions |
+| 0020 | Project planning: total budget and currency, categories, activities with effort and progress, products, supplies, expenses (cost and price), people, dashboard |
+| 0021 | Projects: `projected_minor` (price where known, else cost) on the project list, for the projects dashboard |
+| 0022 | AI providers: `core.ai_provider` (encrypted key), `api.ai_provider_*`, `core:ai:use` and `core:ai:manage` permissions |
+| 0023 | Import batches may have format `pdf` |
 
 ### 0016: review fixes
 
@@ -64,5 +71,9 @@ Plain SQL, each in a transaction that is rolled back. Run as the owner role.
 | `make db-test-import` | `import.sql` | Staging, duplicates, matches, commit, re-import, rollback |
 | `make db-test-trends` | `trends.sql` | Net worth, category series, breakdown, person series |
 | `make db-test-fixes` | `review_fixes.sql` | The 0016 fixes |
+| `make db-test-budgets` | `budgets.sql` | Budget vs. actual, rollover, void ignored, tag budgets, validation, workspace isolation |
+| `make db-test-attachments` | `attachments.sql` | Attach and detach, kinds, pending files refused, workspace isolation |
+| `make db-test-projects` | `projects.sql` | Tasks and deadlines, cost by tag or link, planning (categories, activities, items, people), dashboard totals, validation, isolation |
+| `make db-test-ai` | `ai.sql` | Providers: default handling, key kept or replaced or cleared and never listed, validation, isolation |
 
 `db/tests/ledger.sql` reads `finance` tables directly, so it needs the owner role (`life_owner`), not `app_api`.

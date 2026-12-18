@@ -33,7 +33,46 @@ Grouped by area. Items fixed by the review pass (migration `0016` and the fronte
 | A payee's person refills when cleared | Cannot record a person-less transaction with a linked payee | Use another payee or unlink it |
 | Amount headline is the sum of debits | For complex splits it is the size of the movement, not one number | Accepted |
 | The category page shows one category at a time | No overview with sparklines | Later |
-| No budget line on the charts | Arrives with M4 | M4 |
+| No budget line on the charts | Budgets exist now; drawing them on the charts is not done | later |
+
+### 11.3b Budgets
+
+- The amount is one value for the whole life of a budget; there is no per-month history. To change it from a month on, end the budget and create a new one.
+- Spending in a currency other than the budget currency is not counted.
+- Recurring transactions and the cash-flow forecast are still not built.
+- Detaching a receipt keeps the file in storage (visible on the Files page); there is no cleanup of unattached files.
+- Receipts cannot be previewed in the browser, only downloaded.
+
+### 11.3c Projects
+
+- Activities have no assignees, sub-tasks, reminders or recurrence. People are linked to the project, not to single activities.
+- The plan is in one currency per project (fixed at creation); the linked finance budget and the ledger cost keep their own currencies.
+- The plan (cost, price) and the ledger (real transactions) are separate: a price is typed by hand, it is not taken from a transaction.
+- The projects dashboard never adds amounts across currencies: it shows one currency at a time.
+- There is no per-category budget inside a project, only the project total.
+- There is no calendar view yet; the Projects page lists deadlines for the next 14 days.
+- A project has one tag and one budget; the cost counts expense postings only, so income linked to a project is not shown.
+
+### 11.3d AI
+
+- AI quality depends on the model you choose: suggestions are always reviewed by you and validated by the server, but they can be wrong. Small local models are weaker at tool use and receipts.
+- The AI was tested here against a fake provider that speaks both wire formats, not against the real Claude, OpenAI, Gemini or DeepSeek services; try the **Test** button on the AI settings page with each real key.
+- A provider address can point at any host the API container can reach, so only trusted administrators should hold `core:ai:manage`.
+- No per-user limits or cost reports yet (token counts are in the audit log). PDF receipts only work with Claude; other providers read images.
+- Conversations are kept in the browser tab only (session storage); there is no chat history on the server.
+- The assistant can prepare only three kinds of change: a transaction between two accounts of the same currency, a project activity and a project line. It cannot edit, void or delete anything, nor create budgets or accounts.
+- Confirm cards are not re-checked against changes made after they were proposed beyond what the endpoint itself validates (for example a closed account is rejected by the endpoint at confirm time).
+- The floating assistant sits below form dialogs, so it cannot be used while a dialog is open. It is not tested with screen readers beyond its labels.
+- Markdown answers have no syntax highlighting, no images and no math. A model that ignores the `suggestions` format simply shows no buttons.
+- Page labels are sent to the model; a label can contain a name you typed (a project or contact name).
+
+### 11.4a PDF statements
+
+- Only the Intesa Sanpaolo current account layout is read. Another bank, a card statement or a different Intesa product needs its own reader.
+- The PDF must have a text layer. A phone photo or a scan without OCR cannot be read (OCR is not built).
+- The reconciliation catches a misread amount (the totals stop matching) but not two errors that cancel out, nor a wrong description or date. Review the lines as you would for a CSV.
+- The text layer of some statements is OCR output, so a digit can be misread; that shows up as a failed check, never silently.
+- The PDF service parses files from outside, so it is locked down (internal network only, read-only, no privileges, memory limit); keep its image up to date.
 
 ### 11.4 Import
 

@@ -11,6 +11,11 @@ import { Layout } from "./components/Layout";
 
 // Each page is its own chunk: the sign-in screen should not download the whole app.
 const AccountsPage = lazy(() => import("./pages/Accounts").then((x) => ({ default: x.AccountsPage })));
+const ProjectsPage = lazy(() => import("./pages/Projects").then((x) => ({ default: x.ProjectsPage })));
+const ProjectDetailPage = lazy(() => import("./pages/ProjectDetail").then((x) => ({ default: x.ProjectDetailPage })));
+const AssistantPage = lazy(() => import("./pages/Assistant").then((x) => ({ default: x.AssistantPage })));
+const AiSettingsPage = lazy(() => import("./pages/AiSettings").then((x) => ({ default: x.AiSettingsPage })));
+const BudgetsPage = lazy(() => import("./pages/Budgets").then((x) => ({ default: x.BudgetsPage })));
 const AuditPage = lazy(() => import("./pages/Audit").then((x) => ({ default: x.AuditPage })));
 const CategoryPage = lazy(() => import("./pages/Category").then((x) => ({ default: x.CategoryPage })));
 const AuthPage = lazy(() => import("./pages/Auth").then((x) => ({ default: x.AuthPage })));
@@ -50,6 +55,9 @@ export function App() {
         <Route path="/accounts" element={<AccountsPage me={me.data} />} />
         <Route path="/accounts/:id" element={<RegisterPage />} />
         <Route path="/transactions" element={<TransactionsPage me={me.data} />} />
+        <Route path="/projects" element={<ProjectsPage me={me.data} />} />
+        <Route path="/projects/:id" element={<ProjectDetailPage me={me.data} />} />
+        <Route path="/budgets" element={<BudgetsPage me={me.data} />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/import" element={<ImportPage me={me.data} />} />
         <Route path="/import/:id" element={<ImportReviewPage me={me.data} />} />
@@ -59,6 +67,8 @@ export function App() {
         <Route path="/categories/:id" element={<CategoryPage me={me.data} />} />
         <Route path="/trends" element={<TrendsPage me={me.data} />} />
         <Route path="/files" element={<FilesPage />} />
+        <Route path="/assistant" element={<AssistantPage me={me.data} />} />
+        <Route path="/ai" element={<AiSettingsPage />} />
         <Route path="/members" element={<MembersPage me={me.data} />} />
         <Route path="/security" element={<SecurityPage me={me.data} />} />
         <Route path="/audit" element={<AuditPage />} />

@@ -1,5 +1,9 @@
 mod audit_log;
 mod auth;
+mod ai;
+mod attachments;
+mod budgets;
+mod projects;
 mod contacts;
 mod error;
 mod extract;
@@ -75,6 +79,8 @@ pub fn router(state: AppState) -> Router {
         .route("/finance/transactions", get(finance::list_transactions).post(finance::create_transaction))
         .route("/finance/transactions/{id}", get(finance::get_transaction).put(finance::update_transaction))
         .route("/finance/transactions/{id}/void", post(finance::void_transaction))
+        .route("/finance/transactions/{id}/attachments", get(attachments::list).post(attachments::attach))
+        .route("/finance/transactions/{id}/attachments/{file_id}", delete(attachments::detach))
         // finance: statement import and categorisation rules
         .route("/finance/imports", get(imports::list).post(imports::start))
         .route("/finance/imports/{id}", get(imports::get).delete(imports::discard))
@@ -95,6 +101,35 @@ pub fn router(state: AppState) -> Router {
         .route("/finance/reports/category-trend", get(finance::category_trend))
         .route("/finance/reports/category-breakdown", get(finance::category_breakdown))
         .route("/finance/reports/contact-trend", get(finance::contact_trend))
+        // AI
+        .route("/ai/providers", get(ai::providers).post(ai::provider_create))
+        .route("/ai/providers/{id}", put(ai::provider_update).delete(ai::provider_delete))
+        .route("/ai/providers/{id}/default", post(ai::provider_default))
+        .route("/ai/providers/{id}/test", post(ai::provider_test))
+        .route("/ai/chat", post(ai::chat))
+        .route("/ai/imports/{id}/suggest", post(ai::import_suggest))
+        .route("/ai/receipt", post(ai::receipt))
+        .route("/ai/project-plan", post(ai::project_plan))
+        // projects (fixed paths come before the id routes)
+        .route("/projects", get(projects::list).post(projects::create))
+        .route("/projects/{id}", get(projects::get).put(projects::update).delete(projects::delete))
+        .route("/projects/{id}/tasks", get(projects::tasks).post(projects::task_create))
+        .route("/projects/{id}/transactions", get(projects::transactions))
+        .route("/projects/{id}/transactions/{tx_id}", put(projects::link).delete(projects::unlink))
+        .route("/projects/{id}/dashboard", get(projects::dashboard))
+        .route("/projects/{id}/categories", get(projects::categories).post(projects::category_create))
+        .route("/projects/{id}/items", get(projects::items).post(projects::item_create))
+        .route("/projects/{id}/people", get(projects::people))
+        .route("/projects/{id}/people/{contact_id}", put(projects::person_set).delete(projects::person_remove))
+        .route("/categories/{id}", put(projects::category_update).delete(projects::category_delete))
+        .route("/items/{id}", put(projects::item_update).delete(projects::item_delete))
+        .route("/tasks/upcoming", get(projects::upcoming))
+        .route("/tasks/{id}", put(projects::task_update).delete(projects::task_delete))
+        // finance: budgets (the fixed path comes before the id route)
+        .route("/finance/budgets", get(budgets::list).post(budgets::create))
+        .route("/finance/budgets/status", get(budgets::status))
+        .route("/finance/budgets/{id}", patch(budgets::update).delete(budgets::archive))
+        .route("/finance/budgets/{id}/history", get(budgets::history))
         // audit
         .route("/audit-events", get(audit_log::list));
 

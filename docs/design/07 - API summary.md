@@ -21,6 +21,11 @@
 | Payees and tags | `GET, POST /finance/payees`, `PATCH /finance/payees/{id}`, `GET /finance/tags` | `finance:transaction:read` or `write` | - |
 | People | `GET, POST /contacts`, `PATCH, DELETE /contacts/{id}`, `POST /contacts/{id}/restore` | `core:contact:read` or `write` | - |
 | Reports | `GET /finance/reports/monthly-summary`, `/spending`, `/by-contact` (`from`, `to`, `depth`) | `finance:report:read` | - |
+| Budgets | `GET, POST /finance/budgets`, `PATCH, DELETE /finance/budgets/{id}`, `GET /finance/budgets/status?month=`, `GET /finance/budgets/{id}/history?from=&to=` | read: `finance:report:read`; write: `finance:budget:write` | Months snap to the first day. One active budget per account or tag and currency (409 `budget_exists`). PATCH changes amount, rollover, end month only. DELETE archives |
+| Attachments | `GET, POST /finance/transactions/{id}/attachments` (`{file_id, kind}`), `DELETE /finance/transactions/{id}/attachments/{file_id}` | read: `finance:transaction:read`; write: `finance:transaction:write` | Upload with the normal file flow first; only a ready file can be attached. Detaching keeps the file. Download via `/files/{id}/download-url` |
+| Projects | `GET, POST /projects`, `GET, PUT, DELETE /projects/{id}`, `GET, POST /projects/{id}/tasks`, `PUT, DELETE /tasks/{id}`, `GET /tasks/upcoming?until=`, `GET /projects/{id}/transactions`, `PUT, DELETE /projects/{id}/transactions/{tx_id}` | read: `projects:project:read`; write: `projects:project:write` | PUT replaces all editable fields. Cost = expense postings of non-void transactions with the project tag or linked by hand. Deleting a project removes tasks and links only |
+| Project planning | `GET /projects/{id}/dashboard`; `GET, POST /projects/{id}/categories`, `PUT, DELETE /categories/{id}`; `GET, POST /projects/{id}/items` (`kind`: product, supply, expense), `PUT, DELETE /items/{id}`; `GET /projects/{id}/people`, `PUT, DELETE /projects/{id}/people/{contact_id}` | read: `projects:project:read`; write: `projects:project:write` | Every line has `cost_minor` (estimate) and `price_minor` (real, null until known), in the project currency (set on create, fixed). Activities (`/tasks`) also carry `effort` + `effort_unit` (hours or days) and `progress` 0-100; done and 100 % imply each other. Deleting a category keeps its lines as uncategorised |
+| AI | `GET, POST /ai/providers`, `PUT, DELETE /ai/providers/{id}`, `POST /ai/providers/{id}/default`, `POST /ai/providers/{id}/test`; `POST /ai/chat`, `POST /ai/imports/{id}/suggest`, `POST /ai/receipt`, `POST /ai/project-plan` | use: `core:ai:use`; providers: `core:ai:manage` (list: use); the actions also need the permission of what they read | Optional `provider_id` picks a provider, else the default. Chat has read-only tools plus `propose_*` tools: the reply carries `actions` (title, summary, method, path, body) that the client sends to the normal endpoint after the user confirms; the reply `answer` is Markdown and `suggestions` holds up to 4 follow-up replies for buttons; the chat body takes a `context` (page kind, label, optional id). Suggestions are never saved by the server. Provider failures are 502 (`upstream`). See ADR 0011 |
 
 
 All state-changing cookie requests need the `X-Requested-With: life` header. Errors use `application/problem+json`.
@@ -32,7 +37,8 @@ Import:
 permission `finance:import:run`; commit and rollback also need `finance:transaction:write`
 `POST/GET /finance/imports` · `GET/DELETE /finance/imports/{id}` · `GET /finance/imports/{id}/rows` · `PATCH /finance/imports/{id}/rows/{row_id}` ·
 `POST /finance/imports/{id}/rows/bulk` · `POST /finance/imports/{id}/reapply|commit|rollback` · `GET/POST /finance/rules` · `PATCH/DELETE /finance/rules/{id}`.
-All documented in Swagger UI under the tag *import*.
+`format` is `csv`, `ofx`, `qif` or `pdf`. A PDF is an Intesa Sanpaolo statement, read by the PDF service (`PDF_SERVICE_URL`, ADR 0012); the batch warnings carry the result of its
+reconciliation (`Reconciled: ...` or `Check failed: ...`). All documented in Swagger UI under the tag *import*.
 
 Trends:
 permission `finance:report:read`; `net-worth` rejects a window longer than 30 years or with `from` after `to` (400).

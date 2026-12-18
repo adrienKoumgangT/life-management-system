@@ -57,20 +57,30 @@ Status legend: **done** (built and running), **built** (code written, needs the 
 - Duplicates: re-importing the same or an overlapping file creates nothing; identical purchases on one day stay separate.
 - Reconciliation: statement lines that match entries typed by hand are linked (marked reconciled) instead of duplicated.
 - Rules (contains, any, regex, direction, amount, account) with "make rule from this line"; atomic commit; rollback of a whole import.
-- Tool: `tools/pdf-to-csv` turns an Intesa PDF statement into the CSV (becomes a service in M5).
+- Tool: `tools/pdf-to-csv` turns an Intesa PDF statement into the CSV; since M5a the app also reads the PDF directly.
 - Still to do: build and run, then import a real month over your hand-entered one.
 
 ## Next
 
-### M4: Budgets and recurring
-- Budgets by category or tag (for example a trip), with rollover.
+### M4a: Budgets (built)
+- Monthly amount per expense category (sub-categories included) or tag, optional rollover. Migration `0017`, `api.budget_*`, `/budgets` page.
+- Void transactions are ignored; spending is counted in the budget currency only.
+- Still to do: compare against your spreadsheet (the exit check).
+
+### M4b: Receipts (built)
+- Receipts and invoices attached to transactions (migration `0018`), using the file service; "Receipts" action on the Transactions page.
+
+### M4c: Recurring and forecast (not started)
 - Recurring transactions and a simple cash-flow forecast.
-- Receipts and invoices attached to transactions (uses the RustFS file service).
-- Exit check: budget vs. actual matches your spreadsheet.
 
 ## Planned
 
-### M5: PDF extraction service
+### M5a: PDF statements (built)
+- The Import page reads Intesa Sanpaolo PDF statements through a small Python service (`pdf` in `docker-compose.yml`, `tools/pdf-to-csv`, ADR 0012). Migration `0023`.
+- Every statement is reconciled: debit total, credit total and opening to closing balance. The three 2026 statements match to the cent. A mismatch is shown on the review page.
+- Still to do: other banks, scans without a text layer (needs OCR), a real month imported by you.
+
+### M5b: More extraction (not started)
 - Small stateless Python service: bank statement and receipt extraction from PDF and scans.
 - Balance check on every statement (opening + rows = closing).
 - Per-bank parsers with test fixtures; everything lands in the review inbox.
@@ -84,7 +94,8 @@ Status legend: **done** (built and running), **built** (code written, needs the 
 - Exit check: routine spending needs almost no manual entry.
 
 ### After M6: other modules
-- **Projects:** tasks and deadlines linked to calendar and costs.
+- **AI:** built (ADR 0011): switchable providers (Claude, OpenAI, Gemini, DeepSeek, local), assistant chat over your data (floating window or side drawer on every page, Ctrl/Cmd + K, with page labels and confirmable actions), import categorisation, receipt reading, project plan suggestions. Not yet tried with real provider keys.
+- **Projects:** built (M6a): projects with total budget, categories, activities (effort, progress), products, supplies, expenses (cost and price), people, a dashboard, links to budgets, tags and transactions (migrations 0019, 0020). Calendar view still planned.
 - **Travel:** trips with budget, bookings and documents; trip costs come from tagged transactions.
 - **Assistant:** natural-language questions over your data, with redaction and an opt-in or local model.
 

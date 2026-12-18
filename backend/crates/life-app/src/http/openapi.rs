@@ -67,6 +67,7 @@ impl Modify for SecurityAddon {
         super::finance::monthly_summary, super::finance::spending, super::finance::by_contact,
         super::finance::net_worth, super::finance::category_monthly, super::finance::category_trend,
         super::finance::category_breakdown, super::finance::contact_trend,
+        super::attachments::list, super::attachments::attach, super::attachments::detach, super::ai::providers, super::ai::provider_create, super::ai::provider_update, super::ai::provider_default, super::ai::provider_delete, super::ai::provider_test, super::ai::chat, super::ai::import_suggest, super::ai::receipt, super::ai::project_plan, super::projects::list, super::projects::get, super::projects::create, super::projects::update, super::projects::delete, super::projects::tasks, super::projects::task_create, super::projects::task_update, super::projects::task_delete, super::projects::upcoming, super::projects::transactions, super::projects::link, super::projects::unlink, super::projects::dashboard, super::projects::categories, super::projects::category_create, super::projects::category_update, super::projects::category_delete, super::projects::items, super::projects::item_create, super::projects::item_update, super::projects::item_delete, super::projects::people, super::projects::person_set, super::projects::person_remove, super::budgets::list, super::budgets::create, super::budgets::update, super::budgets::archive, super::budgets::status, super::budgets::history,
         super::imports::start, super::imports::list, super::imports::get, super::imports::rows, super::imports::update_row,
         super::imports::bulk, super::imports::reapply, super::imports::commit, super::imports::rollback, super::imports::discard,
         super::imports::rules, super::imports::create_rule, super::imports::update_rule, super::imports::delete_rule,
@@ -83,6 +84,10 @@ impl Modify for SecurityAddon {
         (name = "people", description = "People and organisations"),
         (name = "finance", description = "Accounts, transactions, payees, tags"),
         (name = "reports", description = "Monthly and per-person reports"),
+        (name = "attachments", description = "Receipts and invoices attached to transactions"),
+        (name = "ai", description = "AI assistant on a switchable model provider (Claude, OpenAI, Gemini, DeepSeek, local)"),
+        (name = "projects", description = "Projects with tasks and deadlines, linked to budgets, tags and transactions"),
+        (name = "budgets", description = "Monthly budgets per category or tag, with rollover"),
         (name = "import", description = "Statement import: review inbox, rules, commit and rollback"),
     )
 )]

@@ -16,6 +16,7 @@ import { TxList } from "../components/TxList";
 import { fmt } from "../lib/money";
 import { lastMonths } from "../lib/months";
 import { COLORS, pickCurrency, seriesFor, sum, type Series } from "../lib/trends";
+import { useAiPage } from "../lib/aiPanel";
 
 export function PersonPage({ me }: { me: Me }) {
   const { id = "" } = useParams();
@@ -23,6 +24,7 @@ export function PersonPage({ me }: { me: Me }) {
   const [chosen, setChosen] = useState<string>();
   const contacts = useContacts(true);
   const contact = contacts.data?.find((c) => c.id === id);
+  useAiPage("person", contact?.name, id);
   const trend = useQuery({ queryKey: ["reports", "contact-trend", id], queryFn: () => get<ContactTrendRow[]>(`/finance/reports/contact-trend${qs({ contact_id: id })}`), enabled: !!id });
   const txs = useQuery({ queryKey: ["tx", "person", id], queryFn: () => get<Tx[]>(`/finance/transactions${qs({ contact_id: id, limit: 15 })}`), enabled: !!id });
 

@@ -10,6 +10,8 @@ pub struct Config {
     pub max_upload_bytes: i64,
     pub metrics_addr: Option<String>,
     pub enable_api_docs: bool,
+    /// Address of the PDF reading service (for example http://pdf:8090). Without it PDF statements cannot be imported.
+    pub pdf_service_url: Option<String>,
     pub storage: StorageConfig,
 }
 
@@ -32,6 +34,7 @@ impl Config {
             max_upload_bytes: std::env::var("MAX_UPLOAD_BYTES").ok().and_then(|v| v.parse().ok()).unwrap_or(50 * 1024 * 1024),
             metrics_addr: std::env::var("METRICS_ADDR").ok().filter(|v| !v.is_empty()),
             enable_api_docs: flag("ENABLE_API_DOCS", false),
+            pdf_service_url: std::env::var("PDF_SERVICE_URL").ok().map(|v| v.trim().trim_end_matches('/').to_owned()).filter(|v| !v.is_empty()),
             storage: StorageConfig {
                 endpoint: var("S3_ENDPOINT")?,
                 public_endpoint: var("S3_PUBLIC_ENDPOINT")?,

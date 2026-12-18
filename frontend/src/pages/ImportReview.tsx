@@ -18,10 +18,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { del, get, patch as httpPatch, post } from "../api/client";
 import { useAccounts, useContacts, usePayees } from "../api/queries";
 import type { ImportBatch, Me, StagedRow } from "../api/types";
+import { AiSuggestImport } from "../components/AiSuggestImport";
 import { ConfirmModal, ErrorAlert, Pick, PromptModal, RLink } from "../components/common";
 import { RuleForm } from "../components/RuleForm";
 import { postable } from "../lib/accounts";
 import { fmt } from "../lib/money";
+import { useAiPage } from "../lib/aiPanel";
 
 type Tab = "all" | "attention" | "matches" | "duplicates" | "skipped";
 const OUT_KINDS = ["expense", "liability", "asset", "equity"];
@@ -46,13 +48,15 @@ export function ImportReviewPage({ me }: { me: Me }) {
   const [bulkCategory, setBulkCategory] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"commit" | "discard" | "rollback" | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
 
   const b = batch.data;
+  useAiPage("import", b?.filename ?? undefined);
   const editable = b?.status === "review" && me.permissions.includes("finance:import:run") && me.permissions.includes("finance:transaction:write");
   const allRows = rows.data ?? [];
 
   const refresh = () => { for (const k of [["import", id], ["import-rows", id], ["imports"]]) qc.invalidateQueries({ queryKey: k }); };
-  const refreshLedger = () => { for (const k of ["tx", "balances", "register", "reports", "tags", "contacts", "payees"]) qc.invalidateQueries({ queryKey: [k] }); };
+  const refreshLedger = () => { for (const k of ["tx", "balances", "register", "reports", "budgets", "tags", "contacts", "payees"]) qc.invalidateQueries({ queryKey: [k] }); };
 
   const patchRow = useMutation({
     mutationFn: (v: { rowId: string; patch: object }) => httpPatch(`/finance/imports/${id}/rows/${v.rowId}`, { patch: v.patch }),
@@ -110,11 +114,27 @@ export function ImportReviewPage({ me }: { me: Me }) {
       <Header variant="h1" description={b ? `Statement of ${b.account_path} · ${b.row_count} lines · ${b.format.toUpperCase()}` : undefined}
         info={b && <Badge color={STATUS_COLOR[b.status]}>{b.status.replace("_", " ")}</Badge>}>{b?.filename ?? "Import"}</Header>
 
-      {b && b.warnings.length > 0 && (
-        <ExpandableSection headerText={`${b.warnings.length} lines were skipped while reading the file`}>
-          <ul>{b.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-        </ExpandableSection>
-      )}
+      {b && (() => {
+        const failed = b.warnings.filter((w) => w.startsWith("Check failed"));
+        const reconciled = b.warnings.find((w) => w.startsWith("Reconciled"));
+        const rest = b.warnings.filter((w) => !w.startsWith("Check failed") && !w.startsWith("Reconciled"));
+        return (
+          <>
+            {failed.length > 0 && (
+              <Alert type="error" header="The lines do not add up to the statement">
+                <ul>{failed.map((w, i) => <li key={i}>{w.replace(/^Check failed: /, "")}</li>)}</ul>
+              </Alert>
+            )}
+            {reconciled && <Alert type="success" header="Matches the statement">{reconciled.replace(/^Reconciled: /, "")}</Alert>}
+            {rest.length > 0 && (
+              <ExpandableSection headerText={`${rest.length} note${rest.length === 1 ? "" : "s"} from reading the file`}>
+                <ul>{rest.map((w, i) => <li key={i}>{w}</li>)}</ul>
+              </ExpandableSection>
+            )}
+          </>
+        );
+      })()}
+      {aiOpen && <AiSuggestImport batchId={id} rows={allRows} onClose={() => setAiOpen(false)} onApplied={(n) => { setAiOpen(false); setNotice(`${n} AI suggestion${n === 1 ? "" : "s"} applied. Check them before you commit.`); refresh(); }} />}
       {notice && <Alert type="success" dismissible onDismiss={() => setNotice(null)}>{notice}</Alert>}
       <ErrorAlert error={error} />
 
@@ -126,6 +146,7 @@ export function ImportReviewPage({ me }: { me: Me }) {
             {editable && (
               <SpaceBetween size="xs" direction="horizontal">
                 <Button onClick={() => reapply.mutate()} loading={reapply.isPending}>Re-apply rules</Button>
+                {me.permissions.includes("core:ai:use") && <Button iconName="gen-ai" onClick={() => setAiOpen(true)}>Suggest with AI</Button>}
                 <Button onClick={() => setDialog("discard")}>Discard</Button>
                 <Button variant="primary" disabled={pending > 0} loading={commit.isPending} onClick={() => setDialog("commit")}>Commit</Button>
               </SpaceBetween>

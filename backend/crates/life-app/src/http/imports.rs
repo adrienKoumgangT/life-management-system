@@ -43,7 +43,7 @@ pub struct StartImportBody {
     file_id: Uuid,
     /// The ledger account the statement belongs to (a bank account or a card).
     account_id: Uuid,
-    /// csv, ofx or qif
+    /// csv, ofx, qif or pdf (an Intesa Sanpaolo statement; read by the PDF service)
     format: String,
     options: Option<ParseOptions>,
 }
@@ -56,7 +56,7 @@ pub struct StartImportBody {
     security(("session" = []), ("bearer" = [])))]
 pub async fn start(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed, Json(b): Json<StartImportBody>) -> ApiResult<Json<Value>> {
     let ws = require_import(&st, &p).await?;
-    let format = Format::parse(&b.format).ok_or_else(|| AppError::BadRequest("format must be csv, ofx or qif".into()))?;
+    let format = Format::parse(&b.format).ok_or_else(|| AppError::BadRequest("format must be csv, ofx, qif or pdf".into()))?;
     let file = repo::file::get(&st.db, ws, b.file_id).await?.ok_or(AppError::NotFound)?;
     if file.status != "ready" {
         return Err(AppError::BadRequest("the file upload has not finished".into()).into());
@@ -70,9 +70,13 @@ pub async fn start(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed
     let opts = b.options.unwrap_or_default();
     let opts_json = serde_json::to_value(&opts).map_err(AppError::internal)?;
     let parse_currency = currency.clone();
-    let parsed = tokio::task::spawn_blocking(move || import::parse(format, &bytes, &parse_currency, &opts))
-        .await
-        .map_err(|e| AppError::Internal(e.into()))??;
+    let parsed = if format == Format::Pdf {
+        import::pdf::into_parsed(read_pdf(&st, bytes).await?)?
+    } else {
+        tokio::task::spawn_blocking(move || import::parse(format, &bytes, &parse_currency, &opts))
+            .await
+            .map_err(|e| AppError::Internal(e.into()))??
+    };
     if let Some(c) = parsed.currency.as_deref() {
         if c != currency {
             return Err(AppError::BadRequest(format!("the file is in {c} but the account is in {currency}")).into());
@@ -121,6 +125,25 @@ pub async fn start(State(st): State<AppState>, ci: ClientInfo, Authed(p): Authed
     let id = irepo::stage(&st.db, ws, p.user_id, &input, audit_ctx(&p, &ci)).await?;
     crate::telemetry::finance_write("import_staged");
     Ok(Json(json!({ "id": id, "rows": parsed.rows.len(), "warnings": parsed.warnings })))
+}
+
+/// Sends the PDF to the PDF service and returns what it read. The service keeps nothing.
+async fn read_pdf(st: &AppState, bytes: Vec<u8>) -> Result<import::pdf::PdfStatement, AppError> {
+    let base = st.cfg.pdf_service_url.as_deref().ok_or_else(|| AppError::BadRequest("PDF import is not set up on this server (PDF_SERVICE_URL is empty)".into()))?;
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(90)).connect_timeout(std::time::Duration::from_secs(5)).build().map_err(AppError::internal)?;
+    let res = client.post(format!("{base}/v1/extract/intesa")).header("content-type", "application/pdf").body(bytes).send().await.map_err(|e| {
+        tracing::warn!(error = %e, "PDF service unreachable");
+        AppError::Upstream("the PDF reader is not reachable; try again in a moment".into())
+    })?;
+    let status = res.status();
+    if status.is_success() {
+        return res.json().await.map_err(|_| AppError::Upstream("the PDF reader sent an unreadable answer".into()));
+    }
+    let detail = res.json::<serde_json::Value>().await.ok().and_then(|v| v["error"].as_str().map(str::to_owned));
+    match status.as_u16() {
+        413 | 422 => Err(AppError::BadRequest(detail.unwrap_or_else(|| "the PDF could not be read".into()))),
+        _ => Err(AppError::Upstream(format!("the PDF reader failed ({status})"))),
+    }
 }
 
 #[utoipa::path(get, path = "/api/v1/finance/imports", tag = "import", summary = "List import batches",

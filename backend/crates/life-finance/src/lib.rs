@@ -4,3 +4,4 @@ pub mod import;
 pub mod import_repo;
 pub mod perm;
 pub mod repo;
+pub mod projects;

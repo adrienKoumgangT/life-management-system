@@ -17,10 +17,11 @@ import { get, post, qs } from "../api/client";
 import { useAccounts, useContacts, usePayees, useTags } from "../api/queries";
 import type { Me, Tx } from "../api/types";
 import { ErrorAlert, Pick, PromptModal } from "../components/common";
-import { TagList } from "../components/TxCells";
-import { TransactionForm } from "../components/TransactionForm";
+import { AttachmentsModal } from "../components/Attachments";
+import { TagList, TxAmount } from "../components/TxCells";
+import { ReceiptDialog } from "../components/ReceiptDialog";
+import { TransactionForm, type Prefill } from "../components/TransactionForm";
 import { useDebounced } from "../lib/hooks";
-import { headline } from "../lib/tx";
 
 interface Cursor { date: string; id: string }
 const PAGE = 50;
@@ -30,11 +31,14 @@ export function TransactionsPage({ me }: { me: Me }) {
   const [sp] = useSearchParams();
   const canWrite = me.permissions.includes("finance:transaction:write");
   const [f, setF] = useState({
-    from: "", to: "", q: "", account_id: sp.get("account") ?? "", contact_id: sp.get("contact") ?? "",
+    from: "", to: "", q: sp.get("q") ?? "", account_id: sp.get("account") ?? "", contact_id: sp.get("contact") ?? "",
     tag: sp.get("tag") ?? "", include_void: false,
   });
   const [editing, setEditing] = useState<Tx | "new" | null>(null);
   const [voiding, setVoiding] = useState<Tx | null>(null);
+  const [attaching, setAttaching] = useState<Tx | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [fromReceipt, setFromReceipt] = useState<{ prefill: Prefill; fileId: string } | null>(null);
   const accounts = useAccounts();
   const payees = usePayees();
   const contacts = useContacts(true);
@@ -54,7 +58,7 @@ export function TransactionsPage({ me }: { me: Me }) {
   const rows = badRange ? [] : list.data?.pages.flat() ?? [];
 
   const refresh = () => {
-    for (const k of ["tx", "balances", "register", "reports", "tags", "contacts"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["tx", "balances", "register", "reports", "budgets", "tags", "contacts"]) qc.invalidateQueries({ queryKey: [k] });
   };
   const voidTx = useMutation({
     mutationFn: (v: { id: string; reason: string }) => post(`/finance/transactions/${v.id}/void`, { reason: v.reason }),
@@ -63,11 +67,14 @@ export function TransactionsPage({ me }: { me: Me }) {
   });
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   const hasAccounts = (accounts.data?.length ?? 0) > 0;
-  const clear = () => setF({ from: "", to: "", q: "", account_id: "", contact_id: "", tag: "", include_void: false });
+  const clear = () => setF({ from: "", to: "", q: sp.get("q") ?? "", account_id: "", contact_id: "", tag: "", include_void: false });
 
   return (
     <SpaceBetween size="l">
-      <Header variant="h1" actions={canWrite && hasAccounts && <Button variant="primary" onClick={() => setEditing("new")}>New transaction</Button>}>Transactions</Header>
+      <Header variant="h1" actions={canWrite && hasAccounts && <SpaceBetween direction="horizontal" size="xs">
+        {me.permissions.includes("core:ai:use") && <Button iconName="gen-ai" onClick={() => setScanning(true)}>From a receipt</Button>}
+        <Button variant="primary" onClick={() => setEditing("new")}>New transaction</Button>
+      </SpaceBetween>}>Transactions</Header>
       {accounts.isSuccess && !hasAccounts && <Box color="text-body-secondary">Create your accounts first (Accounts page), then come back to record transactions.</Box>}
 
       <Container header={<Header variant="h2" actions={<Button onClick={clear}>Clear filters</Button>}>Filters</Header>}>
@@ -118,11 +125,12 @@ export function TransactionsPage({ me }: { me: Me }) {
             </SpaceBetween>
           ) },
           { id: "acc", header: "Accounts", cell: (t) => t.postings.map((p, i) => <Box key={i} color="text-body-secondary" fontSize="body-s">{p.account_path}</Box>) },
-          { id: "amount", header: "Amount", cell: (t) => <span className="num">{headline(t)}</span>, width: 150 },
-          { id: "act", header: "", width: 140, cell: (t) => canWrite && t.status !== "void" && (
+          { id: "amount", header: "Amount", cell: (t) => <TxAmount t={t} />, width: 150 },
+          { id: "act", header: "", width: 210, cell: (t) => (
             <SpaceBetween direction="horizontal" size="xs">
-              <Button variant="inline-link" onClick={() => setEditing(t)}>Edit</Button>
-              <Button variant="inline-link" onClick={() => setVoiding(t)}>Void</Button>
+              <Button variant="inline-link" iconName="file" onClick={() => setAttaching(t)}>Receipts</Button>
+              {canWrite && t.status !== "void" && <Button variant="inline-link" onClick={() => setEditing(t)}>Edit</Button>}
+              {canWrite && t.status !== "void" && <Button variant="inline-link" onClick={() => setVoiding(t)}>Void</Button>}
             </SpaceBetween>
           ) },
         ]}
@@ -138,6 +146,12 @@ export function TransactionsPage({ me }: { me: Me }) {
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); refresh(); }}
         />
+      )}
+      {attaching && <AttachmentsModal tx={attaching} canWrite={canWrite} onClose={() => setAttaching(null)} />}
+      {scanning && <ReceiptDialog onClose={() => setScanning(false)} onRead={(r, fileId) => { setScanning(false); setFromReceipt({ fileId, prefill: { date: r.date, description: r.description ?? r.merchant, amountMinor: r.total_minor, currency: r.currency, categoryId: r.category_id, notes: r.notes } }); }} />}
+      {fromReceipt && accounts.data && (
+        <TransactionForm me={me} accounts={accounts.data} payees={payees.data ?? []} contacts={contacts.data ?? []} prefill={fromReceipt.prefill} attachFileId={fromReceipt.fileId}
+          onClose={() => setFromReceipt(null)} onSaved={() => { setFromReceipt(null); refresh(); }} />
       )}
       {voiding && (
         <PromptModal title="Void transaction" label={`Why are you voiding “${voiding.description}”?`} confirmLabel="Void" onDismiss={() => setVoiding(null)} onConfirm={(reason) => voidTx.mutate({ id: voiding.id, reason })} />

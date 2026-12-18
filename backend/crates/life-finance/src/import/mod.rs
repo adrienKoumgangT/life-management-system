@@ -4,6 +4,7 @@ pub mod amount;
 mod csv_parser;
 pub mod fingerprint;
 mod ofx;
+pub mod pdf;
 mod qif;
 pub mod rules;
 
@@ -78,6 +79,8 @@ pub enum Format {
     Csv,
     Ofx,
     Qif,
+    /// Read by the PDF service, not by `parse`.
+    Pdf,
 }
 
 impl Format {
@@ -86,6 +89,7 @@ impl Format {
             "csv" => Some(Self::Csv),
             "ofx" | "qfx" => Some(Self::Ofx),
             "qif" => Some(Self::Qif),
+            "pdf" => Some(Self::Pdf),
             _ => None,
         }
     }
@@ -94,6 +98,7 @@ impl Format {
             Self::Csv => "csv",
             Self::Ofx => "ofx",
             Self::Qif => "qif",
+            Self::Pdf => "pdf",
         }
     }
 }
@@ -109,11 +114,17 @@ pub fn decode(bytes: &[u8]) -> String {
 
 pub fn parse(format: Format, bytes: &[u8], currency: &str, opts: &ParseOptions) -> Result<Parsed, AppError> {
     let text = decode(bytes);
-    let mut parsed = match format {
+    let parsed = match format {
         Format::Csv => csv_parser::parse(&text, currency, opts)?,
         Format::Ofx => ofx::parse(&text, currency, opts)?,
         Format::Qif => qif::parse(&text, currency, opts)?,
+        Format::Pdf => return Err(AppError::BadRequest("PDF statements are read by the PDF service, not by the text parsers".into())),
     };
+    finalize(parsed)
+}
+
+/// Checks every format has to pass (at least one row, not too many) and numbers the rows.
+pub(crate) fn finalize(mut parsed: Parsed) -> Result<Parsed, AppError> {
     if parsed.rows.is_empty() {
         let hint = parsed.warnings.first().map(|w| format!(" ({w})")).unwrap_or_default();
         return Err(AppError::BadRequest(format!("no transactions found in the file{hint}")));

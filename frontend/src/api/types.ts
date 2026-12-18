@@ -61,3 +61,56 @@ export interface CategoryMonthlyRow { month: string; category: string; currency:
 export interface CategoryTrendRow { month: string; currency: string; total_minor: number; tx_count: number }
 export interface CategoryBreakdownRow { child_path: string; currency: string; total_minor: number; tx_count: number }
 export interface ContactTrendRow { month: string; currency: string; sent_minor: number; received_minor: number; tx_count: number }
+
+// Budgets -------------------------------------------------------------------------------------------------------
+export interface Budget { id: string; account_id: string | null; account_path: string | null; tag: string | null; currency: string; amount_minor: number; rollover: boolean; starts_on: string; ends_on: string | null }
+export interface BudgetStatus {
+  id: string; account_id: string | null; account_path: string | null; tag: string | null; currency: string; month: string; amount_minor: number; rollover: boolean;
+  /** What earlier months left over (negative: overspent); 0 without rollover. */
+  carried_minor: number; spent_minor: number;
+  /** amount + carried - spent */
+  remaining_minor: number;
+}
+export interface BudgetHistoryRow { month: string; amount_minor: number; carried_minor: number; spent_minor: number }
+
+// Attachments ----------------------------------------------------------------------------------------------
+export interface Attachment { file_id: string; kind: "receipt" | "invoice" | "other"; original_name: string | null; mime_type: string; size_bytes: number | null; attached_at: string }
+
+// Projects ---------------------------------------------------------------------------------------------------
+export type ProjectStatus = "active" | "on_hold" | "done" | "archived";
+export interface Project {
+  id: string; name: string; description: string | null; status: ProjectStatus; starts_on: string | null; due_on: string | null;
+  tag: string | null; budget_id: string | null; budget_label: string | null;
+  currency: string; budget_minor: number | null;
+  tasks_open: number; tasks_done: number; tasks_overdue: number; next_due: string | null;
+  cost_minor: number; price_minor: number; projected_minor: number; progress: number;
+  costs: { currency: string; spent_minor: number }[];
+}
+export type TaskStatus = "todo" | "doing" | "done";
+export interface Task {
+  id: string; project_id: string; category_id: string | null; title: string; notes: string | null; status: TaskStatus; due_on: string | null; completed_at: string | null;
+  cost_minor: number; price_minor: number | null; effort: number | null; effort_unit: "hours" | "days"; progress: number;
+}
+export type ItemKind = "product" | "supply" | "expense";
+export interface Item { id: string; project_id: string; category_id: string | null; kind: ItemKind; name: string; notes: string | null; quantity: number; unit: string | null; cost_minor: number; price_minor: number | null }
+export interface Category { id: string; name: string; position: number }
+export interface Person { contact_id: string; name: string; kind: "person" | "organization"; email: string | null; phone: string | null; role: string | null }
+export interface Dashboard {
+  currency: string; budget_minor: number | null; estimate_minor: number; actual_minor: number; projected_minor: number; progress: number;
+  tasks: { total: number; done: number; overdue: number }; effort: { hours: number; days: number }; people: number;
+  by_kind: { kind: "activity" | ItemKind; count: number; cost_minor: number; price_minor: number }[];
+  by_category: { id: string | null; name: string; count: number; cost_minor: number; price_minor: number; progress: number }[];
+  ledger: { currency: string; spent_minor: number }[];
+  next_tasks: { id: string; title: string; due_on: string; progress: number; overdue: boolean }[];
+}
+export interface UpcomingTask { id: string; project_id: string; project_name: string; title: string; status: TaskStatus; due_on: string; overdue: boolean }
+export interface ProjectTx { transaction_id: string; booking_date: string; description: string; currency: string; cost_minor: number; via: "tag" | "linked" | "both" }
+
+// AI ------------------------------------------------------------------------------------------------------------
+export interface AiProvider { id: string; name: string; kind: "anthropic" | "openai_compat"; base_url: string; model: string; has_key: boolean; is_default: boolean; enabled: boolean }
+export interface AiSuggestion { row_id: string; category_id: string; category_path: string; confidence: number; reason: string }
+export interface ReceiptResult { merchant: string | null; date: string | null; total_minor: number | null; currency: string | null; description: string | null; category_id: string | null; notes: string | null; model: string }
+export interface PlanSuggestion {
+  model: string;
+  categories: { name: string; activities: { title: string; effort: number | null; effort_unit: "hours" | "days"; cost_minor: number }[]; items: { kind: ItemKind; name: string; quantity: number; unit: string | null; cost_minor: number }[] }[];
+}

@@ -18,6 +18,9 @@ pub enum AppError {
     Conflict(String),
     #[error("account temporarily locked, try again later")]
     Locked,
+    /// A model provider (or another service we call) failed or refused.
+    #[error("{0}")]
+    Upstream(String),
     #[error("internal error")]
     Internal(#[source] anyhow::Error),
 }
@@ -31,6 +34,7 @@ impl AppError {
             Self::NotFound => 404,
             Self::Conflict(_) => 409,
             Self::Locked => 423,
+            Self::Upstream(_) => 502,
             Self::Internal(_) => 500,
         }
     }
@@ -46,6 +50,7 @@ impl AppError {
             Self::NotFound => "not_found",
             Self::Conflict(_) => "conflict",
             Self::Locked => "locked",
+            Self::Upstream(_) => "upstream",
             Self::Internal(_) => "internal",
         }
     }

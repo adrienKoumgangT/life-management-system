@@ -17,6 +17,7 @@ import { TxList } from "../components/TxList";
 import { fmt } from "../lib/money";
 import { lastMonths, monthEnd, monthLabel, monthStart } from "../lib/months";
 import { COLORS, completed, mean, pickCurrency, seriesFor, sum, type Series } from "../lib/trends";
+import { useAiPage } from "../lib/aiPanel";
 
 export function CategoryPage({ me }: { me: Me }) {
   const { id = "" } = useParams();
@@ -24,6 +25,7 @@ export function CategoryPage({ me }: { me: Me }) {
   const [chosen, setChosen] = useState<string>();
   const accounts = useAccounts();
   const account = accounts.data?.find((a) => a.id === id);
+  useAiPage("category", account?.full_path, id);
   const all = useMemo(() => lastMonths(24), []);
   const from = monthStart(all[0]);
   const to = monthEnd(all[all.length - 1]);

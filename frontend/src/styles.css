@@ -5,3 +5,19 @@ body { margin: 0; font-variant-numeric: tabular-nums; }
 .num { text-align: right; white-space: nowrap; }
 .secret { word-break: break-all; letter-spacing: .08em; }
 .pre { white-space: pre-wrap; word-break: break-all; }
+
+/* Assistant answers (Markdown) */
+.md { overflow-wrap: anywhere; line-height: 1.45; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md pre, .md blockquote { margin: 0 0 .6em; }
+.md ul, .md ol { padding-left: 1.3em; }
+.md h1, .md h2, .md h3, .md h4 { font-size: 1.05em; margin: .8em 0 .3em; }
+.md code { font-family: ui-monospace, monospace; font-size: .9em; background: rgba(128,128,128,.25); padding: 0 .25em; border-radius: 4px; }
+.md pre { overflow-x: auto; background: rgba(128,128,128,.2); padding: .5em .7em; border-radius: 6px; }
+.md pre code { background: none; padding: 0; }
+.md blockquote { margin-left: 0; padding-left: .8em; border-left: 3px solid rgba(128,128,128,.5); }
+.md-table { overflow-x: auto; margin: 0 0 .6em; }
+.md table { border-collapse: collapse; font-size: .92em; }
+.md th, .md td { border: 1px solid rgba(128,128,128,.45); padding: .25em .55em; text-align: left; }
+.md th { background: rgba(128,128,128,.2); }

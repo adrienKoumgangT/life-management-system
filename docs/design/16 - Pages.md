@@ -25,7 +25,12 @@ wrapped lines, compact rows and which columns to show (remembered per table in t
 
 | Page | Route | Table features |
 |---|---|---|
-| Transactions | `/transactions` | Filters (dates, account, person, tag, search, voided); load more; edit and void |
+| Transactions | `/transactions` | Filters (dates, account, person, tag, search, voided); load more; amounts coloured (green income, red expense, neutral transfer); receipts and invoices; "From a receipt" (AI reads a receipt and pre-fills a new expense); edit and void |
+| Budgets | `/budgets` | Month picker; per-currency totals; budget vs. actual with progress, carried-over and remaining; history chart; create, edit, archive |
+| Projects | `/projects`, `/projects/:id` | Two tabs. Dashboard: all current (active or on hold) and upcoming (start date in the future) projects, with counts, overdue activities, average progress, money per currency (budgets, projected, estimate, actual, left or over), an over-budget warning, a budget vs. projected chart, a project table and the deadlines. All projects: sortable list with progress, total budget, estimate, actual and ledger cost. Detail has four tabs: Dashboard (budget, estimate, actual, projected, progress, effort, chart and tables by category and type), Plan (per category: activities, products, supplies, expenses, each with cost and price; edit every line), People (contacts with roles), Transactions (by tag or linked) |
+| Assistant panel | every page | A floating window (launcher button at the bottom right, Ctrl or Cmd + K; drag, resize, Esc to close; full screen on phones) that can be docked as a side drawer; the mode is remembered with the same conversation as the Assistant page. It knows the page you are on (a label, never the contents). Changes it prepares show as a card with Confirm and Dismiss; nothing is saved before Confirm |
+| Assistant | `/assistant` | Chat that answers questions about your money and projects from your real numbers (read-only tools); choose the model when several are set up
+| AI settings | `/ai` | Add, test, edit, switch off and delete model providers; choose the default; presets for Claude, OpenAI, Gemini, DeepSeek and a local model
 | Accounts | `/accounts` | Tree with balances; net worth per currency |
 | Register | `/accounts/{id}` | Running balance; search; 50 per page |
 | Import statements | `/import` | Sort, search, page |

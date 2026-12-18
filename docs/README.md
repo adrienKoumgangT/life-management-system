@@ -11,7 +11,7 @@
 | `samples/` | Example statements |
 
 ADRs: 0001 database function interface, 0002 RustFS presigned files, 0003 repo layout and stack, 0004 double-entry ledger,
-0005 contacts and payees, 0006 observability stack, 0007 OpenAPI and health, 0008 statement import, 0009 charts, 0010 Cloudscape frontend.
+0005 contacts and payees, 0006 observability stack, 0007 OpenAPI and health, 0008 statement import, 0009 charts, 0010 Cloudscape frontend, 0011 AI providers, 0012 PDF statements.
 
 ## Milestone status
 
@@ -24,7 +24,9 @@ ADRs: 0001 database function interface, 0002 RustFS presigned files, 0003 repo l
 | M2c Trends and detail pages | built |
 | M2d Review pass: Cloudscape frontend, shared tables, migration 0016 and backend fixes | done (see `../MILESTONES.md`) |
 | M3 Import: CSV/OFX/QIF, review inbox, duplicates, reconciliation, rules, rollback | built; SQL tests pass |
-| M4 Budgets and recurring | next |
+| M4 Budgets, receipts, recurring and forecast | budgets and receipts built; recurring and forecast still open |
+| AI: switchable providers, assistant, import categorisation, receipt reading, project planning | built; tested against a fake provider only |
+| Projects: total budget, categories, activities, products, supplies, expenses, people, dashboard | built; SQL tests pass; calendar view not built |
 
 "Built" means the code compiles, the stack starts and the automated checks below pass; the manual checks (a real month, a real statement) are
 still yours to do.

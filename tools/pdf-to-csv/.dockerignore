@@ -1,0 +1,9 @@
+.venv
+data
+.idea
+__pycache__
+*.pyc
+.DS_Store
+test_reader.py
+*.txt.bak
+original_intesa_estratto_conto_reader.py.txt

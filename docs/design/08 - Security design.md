@@ -18,6 +18,10 @@ Permissions per role as seeded by migration `0003`. Finance permissions are incl
 | `finance:account:read`, `finance:transaction:read`, `finance:report:read` | yes | yes | yes | yes | yes |
 | `finance:account:write`, `finance:transaction:write` | yes | yes | yes |  |  |
 | `finance:import:run`, `finance:budget:write` | yes | yes | yes |  |  |
+| `projects:project:read` | yes | yes | yes | yes |  |
+| `projects:project:write` | yes | yes | yes |  |  |
+| `core:ai:use` | yes | yes | yes |  |  |
+| `core:ai:manage` | yes | yes |  |  |  |
 | `finance:export:run` | yes | yes |  |  | yes |
 | `core:contact:read` | yes | yes | yes | yes | yes |
 | `core:contact:write` | yes | yes | yes |  |  |

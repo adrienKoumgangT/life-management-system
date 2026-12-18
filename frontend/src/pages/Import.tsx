@@ -1,4 +1,5 @@
 import Badge from "@cloudscape-design/components/badge";
+import Alert from "@cloudscape-design/components/alert";
 import Box from "@cloudscape-design/components/box";
 import Button from "@cloudscape-design/components/button";
 import ColumnLayout from "@cloudscape-design/components/column-layout";
@@ -29,7 +30,7 @@ const STATUS: Record<ImportBatch["status"], { label: string; color: "blue" | "gr
 
 function formatOf(file: File): string {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-  return ext === "ofx" || ext === "qfx" ? "ofx" : ext === "qif" ? "qif" : "csv";
+  return ext === "ofx" || ext === "qfx" ? "ofx" : ext === "qif" ? "qif" : ext === "pdf" ? "pdf" : "csv";
 }
 
 export function ImportPage({ me }: { me: Me }) {
@@ -44,6 +45,7 @@ export function ImportPage({ me }: { me: Me }) {
   const [dateFormat, setDateFormat] = useState("");
   const [invert, setInvert] = useState(false);
   const file = files[0] ?? null;
+  const isPdf = !!file && formatOf(file) === "pdf";
 
   const start = useMutation({
     mutationFn: async () => {
@@ -62,7 +64,7 @@ export function ImportPage({ me }: { me: Me }) {
 
   return (
     <SpaceBetween size="l">
-      <Header variant="h1" description="Bring in a bank statement (CSV, OFX or QIF). Nothing is written to your ledger until you have reviewed it and pressed Commit."
+      <Header variant="h1" description="Bring in a bank statement (CSV, OFX, QIF, or the PDF estratto conto of Intesa Sanpaolo). Nothing is written to your ledger until you have reviewed it and pressed Commit."
         actions={<RLink to="/rules">Categorisation rules</RLink>}>Import statements</Header>
 
       {canRun && (
@@ -77,11 +79,17 @@ export function ImportPage({ me }: { me: Me }) {
                   <FileUpload
                     value={files}
                     onChange={(e) => setFiles(e.detail.value.slice(0, 1))}
-                    accept=".csv,.ofx,.qfx,.qif,.txt"
+                    accept=".csv,.ofx,.qfx,.qif,.txt,.pdf"
                     i18nStrings={{ uploadButtonText: () => "Choose file", dropzoneText: () => "Drop the statement here", removeFileAriaLabel: (i) => `Remove file ${i + 1}`, limitShowFewer: "Show fewer", limitShowMore: "Show more", errorIconAriaLabel: "Error" }}
                   />
                 </FormField>
-                <ExpandableSection headerText="File settings (only needed if the preview looks wrong)">
+                {isPdf && (
+                  <Alert type="info" header="PDF statement">
+                    The PDF is read as an Intesa Sanpaolo <em>estratto conto</em>. The lines are checked against the totals and balances printed on the statement, and the review page tells you whether they match.
+                    The PDF needs a text layer (a bank download has one; a phone photo does not).
+                  </Alert>
+                )}
+                {!isPdf && <ExpandableSection headerText="File settings (only needed if the preview looks wrong)">
                   <SpaceBetween size="m">
                     <ColumnLayout columns={4}>
                       <FormField label="Delimiter"><Input value={delimiter} placeholder="auto" onChange={(e) => setDelimiter(e.detail.value.slice(0, 1))} /></FormField>
@@ -93,7 +101,7 @@ export function ImportPage({ me }: { me: Me }) {
                     </ColumnLayout>
                     <Box color="text-body-secondary" fontSize="body-s">Columns are found by name (data_operazione, data_valuta, descrizione, addebiti, accrediti, or date, description, amount…). Statements with separate debit and credit columns, like the Intesa Sanpaolo export, work as they are.</Box>
                   </SpaceBetween>
-                </ExpandableSection>
+                </ExpandableSection>}
                 <ErrorAlert error={start.error} />
               </SpaceBetween>
             </Form>
